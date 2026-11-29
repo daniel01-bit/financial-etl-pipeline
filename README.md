@@ -1,41 +1,56 @@
-# financial-etl-pipeline (Work in Progress)
+# financial-etl-pipeline
 
-โปรเจกต์ฝึกเขียน **Financial ETL Pipeline ด้วยมือตัวเอง** (Python + Pandas) เพื่อดึงข้อมูลราคาหุ้น ตรวจสอบ/ทำความสะอาดข้อมูล และโหลดลงฐานข้อมูลสำหรับนำไป query ต่อ
-
-> **สถานะปัจจุบัน: ยังไม่เสร็จ (Work in Progress)** — ทำเสร็จเฉพาะส่วน `Extract` และ `Transform` ส่วน `Load` และตัวรันหลัก (`main.py`) ยังว่างอยู่
+ETL pipeline ขนาดเล็กที่ **เขียนเองด้วยมือ** (Python + Pandas + SQLite): ดึงราคาหุ้นรายวันจาก `yfinance` → ตรวจและแยกแถวเสีย → โหลดลง SQLite แบบรันซ้ำได้โดยข้อมูลไม่ซ้ำ พร้อมบันทึกผลทุกรอบ
 
 ---
 
-## สถานะแต่ละส่วน (ตามโค้ดจริง)
+## สถานะจริง
 
-| โมดูล | ไฟล์ | สถานะ | สิ่งที่ทำได้ตอนนี้ |
-| :--- | :--- | :--- | :--- |
-| Extract | `src/extract.py` | เสร็จขั้นต้น | ดึงข้อมูล OHLCV จาก `yfinance`, แปลงวันที่เป็น UTC `YYYY-MM-DD`, log ลง `logs/etl.log`, ข้าม ticker ที่พังได้โดยไม่แครชทั้งรอบ |
-| Transform | `src/transform.py` | เสร็จขั้นต้น | แยกแถวเสีย (`NaN`, `close <= 0`, ซ้ำ `(ticker, trade_date)`, `high < low`) ออกไปเก็บที่ `data/rejected_rows.csv` แล้วคำนวณ `daily_return` กับ `sma_20` |
-| Load | `src/load.py` | **ยังว่าง** | รอเขียนโค้ดสร้างตารางและ upsert ลง SQLite |
-| Orchestrator | `main.py` | **ยังว่าง** | รอเชื่อม `extract -> transform -> load` เข้าด้วยกัน |
-| Tests | `tests/` | **ยังไม่มี** | รอเขียน unit test ด้วย `pytest` |
+| ส่วน | ไฟล์ | ทำอะไรได้ |
+| :--- | :--- | :--- |
+| Extract | `src/extract.py` | ดึง OHLCV ราย ticker, แปลงวันที่เป็น `YYYY-MM-DD` (UTC), ticker ที่พังถูกข้ามและ log ไว้ ไม่ทำให้ทั้งรอบล่ม |
+| Transform | `src/transform.py` | แยกแถวเสีย (ค่าว่าง, `close <= 0`, ซ้ำ `(ticker, trade_date)`, `high < low`) ไปไว้ `data/rejected_rows.csv` แล้วคำนวณ `daily_return` และ `sma_20` แยกต่อ ticker |
+| Load | `src/load.py` | 3 ตาราง: `raw_prices` (เก็บดิบแบบ append), `clean_prices` (`PRIMARY KEY (ticker, trade_date)` + `ON CONFLICT DO UPDATE` + `CHECK (close > 0 AND high >= low)`), `etl_run_logs` (จำนวนแถว/สถานะ/ข้อความ error ต่อรอบ) |
+| Orchestrator | `main.py` | รัน Extract → Transform → Load ใน transaction เดียว; ถ้าพังจะบันทึก `FAILED` ลง `etl_run_logs` แล้ว raise ต่อ |
+| Tests | `tests/` | 9 `pytest` tests (ผ่านทั้งหมด): กฎ reject ทุกแบบ, `daily_return` ไม่ข้าม ticker, upsert รันซ้ำไม่ซ้ำ, CHECK constraint, run log |
 
 ---
 
-## วิธีรันทดสอบส่วนที่มีตอนนี้
+## วิธีรัน
 
 ```powershell
 python -m pip install -r requirements.txt
+python main.py          # ดึง AAPL, MSFT, BBL.BK, INVALID123 ช่วง 1 เดือน -> data/financial_etl.db
+python -m pytest -q     # 9 tests ไม่ต้องต่อเน็ต
+```
 
-# ทดสอบดึงข้อมูลตัวอย่าง (AAPL, MSFT, BBL.BK, INVALID123)
-python src/extract.py
+ตัวอย่าง query หลังรัน:
 
-# ทดสอบ transform + แยกแถวเสียบนข้อมูลจำลองในไฟล์
-python src/transform.py
+```sql
+SELECT ticker, trade_date, close, daily_return
+FROM clean_prices
+ORDER BY ticker, trade_date DESC
+LIMIT 10;
+
+SELECT run_id, status, rows_extracted, rows_loaded, rows_rejected
+FROM etl_run_logs
+ORDER BY run_id DESC;
 ```
 
 ---
 
-## แนวทางพัฒนาต่อ (ทำเองทีละขั้น)
+## ข้อจำกัดที่รู้อยู่
 
-1. **เขียน `src/load.py` (SQLite + Idempotent Upsert):** สร้างตาราง `daily_prices` ที่มี `PRIMARY KEY (ticker, trade_date)` และใช้ `INSERT OR REPLACE` / `ON CONFLICT DO UPDATE` เพื่อรันซ้ำได้โดยข้อมูลไม่เบิ้ล
-2. **เชื่อมท่อใน `main.py`:** รับรายการ ticker และช่วงเวลาผ่าน CLI (`argparse`) รันครบ `Extract -> Transform -> Load` พร้อมสรุปจำนวนแถวที่ผ่าน/ถูกคัดออก
-3. **เขียน SQL Queries ตัวอย่าง (`sql/analytics.sql`):** เช่น หา Top movers, rolling average, cumulative return ด้วย Window Functions (`LAG`, `AVG() OVER`, `RANK`)
-4. **เพิ่ม Unit Tests (`tests/`):** ทดสอบเคสข้อมูลเสีย, การรันซ้ำ (idempotency), และค่า `daily_return` / `sma_20` เทียบกับค่าที่คำนวณมือ
-5. **แยก config ออกจากโค้ด:** ย้ายรายชื่อ ticker และ path ฐานข้อมูลไปไว้ใน CLI arguments หรือไฟล์ config
+- **ราคาเก็บเป็น `REAL` (float)** — พอสำหรับราคาหุ้นเพื่อการวิเคราะห์ แต่ไม่เหมาะกับยอดเงินบัญชี
+- **`sma_20` คำนวณจากข้อมูลในรอบนั้นเท่านั้น** — ถ้ารันแบบ `period="1mo"` (~20 วันทำการ) ค่าจะเป็น `NULL` เกือบทั้งหมด และถ้ารันทีละช่วงสั้นๆ ค่าที่ upsert ทับจะคำนวณจากประวัติไม่ครบ
+- `raw_prices` เป็น append-only จึงมีแถวซ้ำเมื่อรันหลายรอบ (ตั้งใจเก็บเป็นประวัติดิบ)
+- ticker และช่วงเวลายังฝังอยู่ใน `main.py` ยังไม่มี CLI
+
+---
+
+## แนวทางพัฒนาต่อ
+
+1. คำนวณ `sma_20` จาก `clean_prices` ในฐานข้อมูล (SQL window function `AVG(close) OVER (PARTITION BY ticker ORDER BY trade_date ROWS 19 PRECEDING)`) แทนการคำนวณใน batch
+2. เพิ่ม CLI (`argparse`) รับ `--tickers` และ `--period`
+3. เพิ่มเทสต์ end-to-end ของ `run_pipeline()` โดย mock `extract_stock_data`
+4. เพิ่มไฟล์ `sql/analytics.sql` ตัวอย่าง query (top movers, cumulative return)
