@@ -61,10 +61,4 @@ if __name__ == "__main__":
     print("\n--- CLEAN ---")
     print(clean[["ticker", "trade_date", "close", "daily_return", "sma_20"]])
     print("\n--- REJECTED ---")
-    print(rejected[["ticker", "trade_date", "open", "high", "low", "close"]])
-
-
-
-    
-
-    
+    print(rejected[["ticker", "trade_date", "open", "high", "low", "close"]])  

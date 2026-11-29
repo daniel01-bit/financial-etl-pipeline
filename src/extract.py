@@ -5,12 +5,8 @@ import pandas as pd
 import os 
 
 os.makedirs("logs", exist_ok=True)
-logging.basicConfig(
-    filename="logs/etl.log",
-    level=logging.INFO,
-    format="%(asctime)s | %(levelname)s | %(message)s"
-)
 
+logger = logging.getLogger(__name__)
 
 def extract_stock_data(tickers,period="1mo"):
     all_data =[]
@@ -47,6 +43,11 @@ def extract_stock_data(tickers,period="1mo"):
         return pd.DataFrame()
     
 if __name__ == "__main__":
+    logging.basicConfig(
+        filename="logs/etl.log",
+        level=logging.INFO,
+        format="%(asctime)s | %(levelname)s | %(message)s"
+    )
     sample_tickers = ["AAPL", "MSFT", "BBL.BK", "INVALID123"]
     result = extract_stock_data(sample_tickers, period="1mo")
     print(result.head())
