@@ -1,5 +1,5 @@
 import pandas as pd
-import pytest 
+import pytest
 
 from src.transform import transform_stock_data
 

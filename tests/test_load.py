@@ -1,9 +1,10 @@
 import sqlite3
 from contextlib import closing
+
 import pandas as pd
 import pytest
 
-from src.load import init_db,load_clean_prices, log_etl_run
+from src.load import init_db, load_clean_prices, log_etl_run
 
 
 @pytest.fixture
