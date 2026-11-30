@@ -45,6 +45,12 @@ def run_pipeline(tickers, period="1mo",db_path=DEFAULT_DB_PATH) :
         raw_df = extract_stock_data(tickers,period=period)
         rows_extracted = len(raw_df)
 
+        if raw_df.empty :
+            raise ValueError(f"No data extracted for any ticker {tickers}")
+
+        if raw_df.empty :
+            raise ValueError(f"No data extracted for any ticker: {tickers}")
+
         # Stored history lets the first rows of this batch get correct
         # daily_return / sma_20 instead of NULL.
         with closing(sqlite3.connect(db_path)) as conn :

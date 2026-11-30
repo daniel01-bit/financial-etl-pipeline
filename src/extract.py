@@ -1,22 +1,28 @@
 import logging 
-from datetime import datetime 
+from datetime import datetime,timezone
 import yfinance as yf
 import pandas as pd
 import os 
 
-os.makedirs("logs", exist_ok=True)
 
 logger = logging.getLogger(__name__)
+
+
+def to_trade_date(series) :
+    s = pd.to_datetime(series)
+    if s.dt.tz is not None :
+        s = s.dt.tz_localize(None)
+    return s.dt.strftime("%Y-%m-%d")
 
 def extract_stock_data(tickers,period="1mo"):
     all_data =[]
 
     for ticker in tickers :
         try :
-            logging.info(f"Fetching {ticker}:")
+            logger.info(f"Fetching {ticker}:")
             df = yf.Ticker(ticker).history(period=period)
             if df.empty:
-                logging.warning(f"No data found for {ticker}")
+                logger.warning(f"No data found for {ticker}")
                 continue
             df = df.reset_index()
             df = df[["Date", "Open", "High", "Low", "Close", "Volume"]].copy()
@@ -28,21 +34,22 @@ def extract_stock_data(tickers,period="1mo"):
                         "Close": "close",
                         "Volume": "volume",
                     })
-            df["trade_date"] = pd.to_datetime(df["trade_date"],utc=True).dt.strftime("%Y-%m-%d")
+            df["trade_date"] = to_trade_date(df["trade_date"])
             df["ticker"] = ticker
-            df["ingested_at"] = datetime.now().isoformat()
+            df["ingested_at"] = datetime.now(timezone.utc).isoformat()
             all_data.append(df)
-            logging.info(f"Fetched {len(df)} rows for {ticker}")  
-        except Exception as e:
-            logging.error(f"Error fetching {ticker}: {e}")
+            logger.info(f"Fetched {len(df)} rows for {ticker}")  
+        except Exception :
+            logger.exception(f"Error fetching {ticker}")
 
     if all_data :
         return pd.concat(all_data,ignore_index=True)
     else :
-        logging.warning("No data extracted for any ticker.")
+        logger.warning("No data extracted for any ticker.")
         return pd.DataFrame()
     
 if __name__ == "__main__":
+    os.makedirs("logs", exist_ok=True)
     logging.basicConfig(
         filename="logs/etl.log",
         level=logging.INFO,
@@ -52,4 +59,5 @@ if __name__ == "__main__":
     result = extract_stock_data(sample_tickers, period="1mo")
     print(result.head())
     print(f"Total rows: {len(result)}")
+    
      

@@ -9,10 +9,10 @@ ETL pipeline ขนาดเล็กที่ **เขียนเองด้�
 | ส่วน | ไฟล์ | ทำอะไรได้ |
 | :--- | :--- | :--- |
 | Extract | `src/extract.py` | ดึง OHLCV ราย ticker, แปลงวันที่เป็น `YYYY-MM-DD` (UTC), ticker ที่พังถูกข้ามและ log ไว้ ไม่ทำให้ทั้งรอบล่ม |
-| Transform | `src/transform.py` | แยกแถวเสีย (ค่าว่าง, `close <= 0`, ซ้ำ `(ticker, trade_date)`, `high < low`) ไปไว้ `data/rejected_rows.csv` แล้วคำนวณ `daily_return` และ `sma_20` แยกต่อ ticker โดยใช้ประวัติที่เก็บไว้ใน `clean_prices` ต่อหน้า batch ด้วย |
+| Transform | `src/transform.py` | แยกแถวเสีย (ค่าว่าง, ราคา `<= 0`, `high < low`, OHLC ขัดกัน, volume ติดลบ, ซ้ำ `(ticker, trade_date)`) ไปไว้ `data/rejected_rows.csv` พร้อมคอลัมน์ `reject_reason` แล้วคำนวณ `daily_return` และ `sma_20` แยกต่อ ticker โดยใช้ประวัติที่เก็บไว้ใน `clean_prices` ต่อหน้า batch ด้วย |
 | Load | `src/load.py` | 3 ตาราง: `raw_prices` (เก็บดิบแบบ append), `clean_prices` (`PRIMARY KEY (ticker, trade_date)` + `ON CONFLICT DO UPDATE` + `CHECK (close > 0 AND high >= low)`), `etl_run_logs` (จำนวนแถว/สถานะ/ข้อความ error ต่อรอบ) |
-| Orchestrator | `main.py` | รัน Extract → Transform → Load ใน transaction เดียว; ถ้าพังจะบันทึก `FAILED` ลง `etl_run_logs` แล้ว raise ต่อ |
-| Tests | `tests/` | 12 `pytest` tests (ผ่านทั้งหมด): กฎ reject ทุกแบบ, `daily_return` ไม่ข้าม ticker, upsert รันซ้ำไม่ซ้ำ, CHECK constraint, run log, รันซ้ำช่วงวันที่ทับกันแล้ว indicator ไม่หาย (end-to-end ผ่าน `run_pipeline()` โดย mock `extract_stock_data`) |
+| Orchestrator | `main.py` | รัน Extract → Transform → Load ใน transaction เดียว; ถ้าพัง หรือไม่ได้ข้อมูลเลยสักตัว จะบันทึก `FAILED` ลง `etl_run_logs` แล้ว raise ต่อ |
+| Tests | `tests/` | 15 `pytest` tests (ผ่านทั้งหมด) รันอัตโนมัติด้วย GitHub Actions (`.github/workflows/ci.yml`): กฎ reject ทุกแบบ, `daily_return` ไม่ข้าม ticker, upsert รันซ้ำไม่ซ้ำ, CHECK constraint, run log, รันซ้ำช่วงวันที่ทับกันแล้ว indicator ไม่หาย (end-to-end ผ่าน `run_pipeline()` โดย mock `extract_stock_data`) |
 
 ---
 
@@ -21,7 +21,7 @@ ETL pipeline ขนาดเล็กที่ **เขียนเองด้�
 ```powershell
 python -m pip install -r requirements.txt
 python main.py          # ดึง AAPL, MSFT, BBL.BK, INVALID123 ช่วง 1 เดือน -> data/financial_etl.db
-python -m pytest -q     # 9 tests ไม่ต้องต่อเน็ต
+python -m pytest -q     # 15 tests ไม่ต้องต่อเน็ต
 ```
 
 ตัวอย่าง query หลังรัน:
