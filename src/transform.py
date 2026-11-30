@@ -6,7 +6,41 @@ import os
 logger = logging.getLogger(__name__)
 
 
-def transform_stock_data(raw_df):
+SMA_WINDOW = 20
+
+
+def _add_indicators(clean_df, history_df=None):
+    """Add daily_return and sma_20, using stored history for context.
+
+    history_df holds earlier rows already in clean_prices (ticker, trade_date,
+    close). Without it the first row of every batch has no previous day and
+    the first 19 rows have no full SMA window, so a rerun over overlapping
+    dates would replace correct stored values with NULL.
+    History rows are only used for the calculation and are dropped after.
+    """
+    df = clean_df.copy()
+    df["_is_history"] = False
+
+    if history_df is not None and not history_df.empty:
+        hist = history_df[["ticker", "trade_date", "close"]].copy()
+        hist = hist[hist["ticker"].isin(df["ticker"].unique())]
+        # The batch wins for any date it already contains.
+        batch_keys = set(zip(df["ticker"], df["trade_date"]))
+        hist = hist[[k not in batch_keys for k in zip(hist["ticker"], hist["trade_date"])]]
+        hist["_is_history"] = True
+        df = pd.concat([df, hist], ignore_index=True)
+
+    df = df.sort_values(["ticker", "trade_date"]).reset_index(drop=True)
+    df["daily_return"] = df.groupby("ticker")["close"].pct_change()
+    df["sma_20"] = df.groupby("ticker")["close"].transform(
+        lambda s: s.rolling(window=SMA_WINDOW).mean()
+    )
+
+    df = df[~df["_is_history"]].drop(columns="_is_history")
+    return df.reset_index(drop=True)
+
+
+def transform_stock_data(raw_df, history_df=None):
     if raw_df.empty :
         logging.warning("Input DataFrame is empty. Skipping transform.")
         return pd.DataFrame(),pd.DataFrame()
@@ -32,10 +66,7 @@ def transform_stock_data(raw_df):
 
     clean_df = clean_df.sort_values(["ticker","trade_date"]).reset_index(drop=True)
 
-    clean_df["daily_return"] = clean_df.groupby("ticker")["close"].pct_change()
-    clean_df["sma_20"] = clean_df.groupby("ticker")["close"].transform(
-        lambda s : s.rolling(window=20).mean()
-    )
+    clean_df = _add_indicators(clean_df, history_df)
     logger.info(f"Transform complete : {len(clean_df)} clean rows, {len(rejected_df)} rejected rows")
 
     return clean_df,rejected_df

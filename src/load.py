@@ -98,14 +98,55 @@ def load_clean_prices(clean_df, conn):
             low = excluded.low,
             close = excluded.close,
             volume = excluded.volume,
-            daily_return = excluded.daily_return,
-            sma_20 = excluded.sma_20,
+            -- never replace a stored indicator with NULL
+            daily_return = COALESCE(excluded.daily_return, clean_prices.daily_return),
+            sma_20 = COALESCE(excluded.sma_20, clean_prices.sma_20),
             loaded_at = excluded.loaded_at
     """
     cursor = conn.executemany(sql, rows)
     affected = cursor.rowcount
     logger.info(f"Upserted {affected} rows into clean_prices")
     return affected
+
+
+def fetch_price_history(raw_df, conn, lookback=19):
+    """Return stored closes that the indicators for raw_df depend on.
+
+    For each ticker in raw_df: the `lookback` stored days before the batch's
+    first date, plus any stored days inside the batch's date range (they fill
+    in dates the batch itself rejects). lookback=19 covers the 20-day SMA.
+    """
+    columns = ["ticker", "trade_date", "close"]
+    if raw_df.empty:
+        return pd.DataFrame(columns=columns)
+
+    keyed = raw_df.dropna(subset=["ticker", "trade_date"])
+    frames = []
+    for ticker, group in keyed.groupby("ticker"):
+        first_date = str(group["trade_date"].min())
+        last_date = str(group["trade_date"].max())
+        before = conn.execute(
+            """
+            SELECT ticker, trade_date, close FROM clean_prices
+            WHERE ticker = ? AND trade_date < ?
+            ORDER BY trade_date DESC LIMIT ?
+            """,
+            (str(ticker), first_date, lookback),
+        ).fetchall()
+        inside = conn.execute(
+            """
+            SELECT ticker, trade_date, close FROM clean_prices
+            WHERE ticker = ? AND trade_date BETWEEN ? AND ?
+            """,
+            (str(ticker), first_date, last_date),
+        ).fetchall()
+        rows = before + inside
+        if rows:
+            frames.append(pd.DataFrame(rows, columns=columns))
+
+    if not frames:
+        return pd.DataFrame(columns=columns)
+    return pd.concat(frames, ignore_index=True)
 
 
 def load_raw_prices(raw_df, conn):

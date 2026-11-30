@@ -7,6 +7,7 @@ from src.extract import extract_stock_data
 from src.transform import transform_stock_data
 from src.load import (
     DEFAULT_DB_PATH ,
+    fetch_price_history,
     init_db,
     load_clean_prices,
     load_raw_prices,
@@ -44,7 +45,12 @@ def run_pipeline(tickers, period="1mo",db_path=DEFAULT_DB_PATH) :
         raw_df = extract_stock_data(tickers,period=period)
         rows_extracted = len(raw_df)
 
-        clean_df,rejected_df = transform_stock_data(raw_df)
+        # Stored history lets the first rows of this batch get correct
+        # daily_return / sma_20 instead of NULL.
+        with closing(sqlite3.connect(db_path)) as conn :
+            history_df = fetch_price_history(raw_df,conn)
+
+        clean_df,rejected_df = transform_stock_data(raw_df,history_df=history_df)
         rows_rejected = len(rejected_df)
 
         with closing(sqlite3.connect(db_path)) as conn :
