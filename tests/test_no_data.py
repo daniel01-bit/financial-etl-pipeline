@@ -2,10 +2,9 @@ import sqlite3
 from contextlib import closing
 
 import pandas as pd
-import pytest 
+import pytest
 
 import main
-
 
 
 def test_run_fails_when_no_ticker_returns_data(tmp_path, monkeypatch) :

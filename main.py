@@ -3,16 +3,16 @@ import os
 import sqlite3
 from contextlib import closing
 
-from src.extract import extract_stock_data 
-from src.transform import transform_stock_data
+from src.extract import extract_stock_data
 from src.load import (
-    DEFAULT_DB_PATH ,
+    DEFAULT_DB_PATH,
     fetch_price_history,
     init_db,
     load_clean_prices,
     load_raw_prices,
     log_etl_run,
 )
+from src.transform import transform_stock_data
 
 logger = logging.getLogger(__name__)
 
