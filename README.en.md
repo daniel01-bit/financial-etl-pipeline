@@ -1,0 +1,97 @@
+# financial-etl-pipeline
+
+[🇹🇭 ภาษาไทย](README.md) | 🇬🇧 English
+
+A small ETL pipeline (Python + Pandas + SQLite): fetch daily stock prices from `yfinance` → validate and quarantine bad rows → compute `daily_return` and `sma_20` → load into SQLite so reruns never create duplicates, with a log entry for every run.
+
+```text
+yfinance ──► extract ──► transform ──► load ──► data/financial_etl.db
+                             │                    ├─ raw_prices      (raw, append-only)
+                             │                    ├─ clean_prices    (clean rows + indicators)
+                             ▼                    └─ etl_run_logs    (one row per run)
+                  data/rejected_rows.csv
+                  (bad rows + reason)
+```
+
+---
+
+## Current status
+
+The pipeline works end to end, with 18 tests and CI (`pytest` + `ruff`). An internet connection is only needed when running the real pipeline; the tests run offline.
+
+| Stage | File | What it does |
+| :--- | :--- | :--- |
+| Extract | `src/extract.py` | Fetches OHLCV per ticker and formats the date as `YYYY-MM-DD` in the exchange's local time (no UTC conversion, so dates do not shift by a day). A ticker that fails is skipped and logged; it does not fail the whole run. |
+| Transform | `src/transform.py` | Moves bad rows to `data/rejected_rows.csv` with a `reject_reason` column. Six reasons: `null_value`, `non_positive_price`, `high_lt_low`, `ohlc_inconsistent`, `negative_volume`, `duplicate_key`. Then computes `daily_return` and `sma_20` (20-day) per ticker, using history already stored in `clean_prices` as context. |
+| Load | `src/load.py` | Three tables: `raw_prices` (raw, append-only), `clean_prices` (`PRIMARY KEY (ticker, trade_date)`, upsert via `ON CONFLICT DO UPDATE`, `CHECK (close > 0 AND high >= low)`, never overwrites existing indicator values with `NULL`), and `etl_run_logs`. |
+| Orchestrator | `main.py` | Runs Extract → Transform → Load. Loading and the run log happen in one transaction. If the run errors, or no ticker returns any data, it records `FAILED` with the error message and re-raises. Accepts `--tickers` and `--period`. |
+
+---
+
+## Usage
+
+Tested with Python 3.12 in CI.
+
+```powershell
+python -m pip install -r requirements.txt
+
+python main.py                                          # defaults: AAPL MSFT BBL.BK INVALID123, 1 month
+python main.py --tickers AAPL TSLA --period 5d          # choose tickers and period
+python main.py --help
+```
+
+`--period` takes `yfinance` values such as `5d`, `1mo`, `6mo`, `1y`. (`INVALID123` in the defaults is intentionally unfetchable, to demonstrate skipping a failing ticker.)
+
+Output files: `data/financial_etl.db`, `data/rejected_rows.csv` (written only on runs that have rejected rows, and overwritten each time), `logs/etl.log`.
+
+### Example queries
+
+```sql
+SELECT ticker, trade_date, close, daily_return
+FROM clean_prices
+ORDER BY ticker, trade_date DESC
+LIMIT 10;
+
+SELECT run_id, status, rows_extracted, rows_loaded, rows_rejected, error_message
+FROM etl_run_logs
+ORDER BY run_id DESC;
+```
+
+---
+
+## Tests, CI and lint
+
+```powershell
+python -m pytest -q          # 18 tests, no network needed
+python -m ruff check .       # lint (rules E4, E7, E9, F, I in ruff.toml)
+```
+
+GitHub Actions (`.github/workflows/ci.yml`) runs `ruff check .` and `pytest -q` on every push to `main` and every pull request. The tests cover: reject rules, `daily_return` not crossing tickers, upsert and reruns, the CHECK constraint, the run log, rerunning over overlapping dates without losing indicators, a run with no data being `FAILED`, a raising ticker being skipped, local-time dates, and the CLI.
+
+---
+
+## Known limitations
+
+- **Prices are stored as `REAL` (float).** Fine for analysing stock prices, not suitable for ledger or account balances.
+- **On the first run, `sma_20` is `NULL` for the first 19 days of each ticker** (not enough history yet). Later runs use history from `clean_prices`.
+- If there is a gap in dates between stored data and a new batch, the first `daily_return` of the batch is computed against the latest stored close.
+- `raw_prices` is append-only, so repeated runs add duplicate raw rows (intentional raw history).
+- `data/rejected_rows.csv` is overwritten whenever there are rejected rows, and is not removed when a later run has none.
+- If `init_db` itself fails (for example the database file cannot be opened), no `FAILED` entry is written to `etl_run_logs`.
+- No retry/backoff for transient API errors (the ticker is skipped for that run) and no scheduled runs yet.
+- No type hints yet.
+
+---
+
+## Next steps
+
+1. Add type hints to the main functions
+2. Retry with backoff in `extract`
+3. Add `sql/analytics.sql` with sample queries (top movers, cumulative return)
+4. Schedule runs (for example Windows Task Scheduler)
+
+---
+
+## Development notes
+
+This project is developed by the repository owner, with AI help for guidance and review. Some parts were written with Claude's help: computing indicators from stored history (`history_df` / `_add_indicators`), making a run with no data `FAILED`, and the CI workflow.
