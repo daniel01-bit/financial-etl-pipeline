@@ -76,7 +76,7 @@ def test_daily_return_isolated_per_ticker(tmp_path, monkeypatch):
     df = pd.DataFrame([
         _make_row(ticker="AAPL", trade_date="2026-11-01", close=100.0),
         _make_row(ticker="AAPL", trade_date="2026-11-02", close=105.0),
-        _make_row(ticker="MSFT", trade_date="2026-11-01", close=400.0),
+        _make_row(ticker="MSFT", trade_date="2026-11-01", open=400.0, high=405.0, low=399.0, close=400.0),
     ])
 
     clean, rejected = transform_stock_data(df)
@@ -95,3 +95,17 @@ def test_empty_dataframe_returns_empty(tmp_path, monkeypatch):
 
     assert clean.empty
     assert rejected.empty
+
+
+def test_rejects_ohlc_inconsistent_and_negative_volume(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    df = pd.DataFrame([
+        _make_row(trade_date="2026-11-01"),
+        _make_row(trade_date="2026-11-02", high=100.0, close=104.0),
+        _make_row(trade_date="2026-11-03", volume=-5),
+    ])
+
+    clean, rejected = transform_stock_data(df)
+
+    assert len(clean) == 1
+    assert set(rejected["reject_reason"]) == {"ohlc_inconsistent", "negative_volume"}

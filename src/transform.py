@@ -40,36 +40,64 @@ def _add_indicators(clean_df, history_df=None):
     return df.reset_index(drop=True)
 
 
+REQUIRED_COLS = ["ticker", "trade_date", "open", "high", "low", "close", "volume"]
+PRICE_COLS = ["open", "high", "low", "close"]
+
+
+def _hard_rules(df):
+    """Per-row rules that make a row unusable. True = the rule is violated."""
+    return {
+        "null_value": df[REQUIRED_COLS].isna().any(axis=1),
+        "non_positive_price": (df[PRICE_COLS] <= 0).any(axis=1),
+        "high_lt_low": df["high"] < df["low"],
+        "ohlc_inconsistent": (df["high"] < df[["open", "close"]].max(axis=1))
+        | (df["low"] > df[["open", "close"]].min(axis=1)),
+        "negative_volume": df["volume"] < 0,
+    }
+
+
 def transform_stock_data(raw_df, history_df=None):
-    if raw_df.empty :
-        logging.warning("Input DataFrame is empty. Skipping transform.")
-        return pd.DataFrame(),pd.DataFrame()
-    df = raw_df.copy()
-    required_cols = ["ticker","trade_date","open","high","low","close","volume"]
+    if raw_df.empty:
+        logger.warning("Input DataFrame is empty. Skipping transform.")
+        return pd.DataFrame(), pd.DataFrame()
+    missing = [c for c in REQUIRED_COLS if c not in raw_df.columns]
+    if missing:
+        raise ValueError(f"Missing required columns: {missing}")
 
-    cond_null = df[required_cols].isna().any(axis=1)
+    df = raw_df.copy().reset_index(drop=True)
 
-    cond_non_positive = df["close"] <= 0
+    rules = _hard_rules(df)
+    hard_mask = pd.DataFrame(rules).any(axis=1)
 
-    cond_dup = df.duplicated(subset = ["ticker","trade_date"],keep="first")
+    # Duplicates are judged among rows that passed the hard rules, so an invalid
+    # first row cannot cause a later valid row for the same key to be rejected.
+    survivors = df[~hard_mask]
+    dup_flags = survivors.duplicated(subset=["ticker", "trade_date"], keep="first")
+    dup_mask = pd.Series(False, index=df.index)
+    dup_mask.loc[survivors.index[dup_flags.to_numpy()]] = True
+    rules["duplicate_key"] = dup_mask
 
-    cond_high_low  = df["high"] < df["low"]
-
-    invalid_mask = cond_null | cond_non_positive | cond_dup | cond_high_low
+    reasons = pd.DataFrame(rules)
+    invalid_mask = reasons.any(axis=1)
 
     rejected_df = df[invalid_mask].copy()
+    rejected_df["reject_reason"] = [
+        ";".join(name for name, hit in row.items() if hit)
+        for _, row in reasons[invalid_mask].iterrows()
+    ]
     clean_df = df[~invalid_mask].copy()
 
-    if not rejected_df.empty :
+    if not rejected_df.empty:
         os.makedirs("data", exist_ok=True)
-        rejected_df.to_csv("data/rejected_rows.csv",index=False)
+        rejected_df.to_csv("data/rejected_rows.csv", index=False)
 
-    clean_df = clean_df.sort_values(["ticker","trade_date"]).reset_index(drop=True)
+    clean_df = clean_df.sort_values(["ticker", "trade_date"]).reset_index(drop=True)
 
     clean_df = _add_indicators(clean_df, history_df)
     logger.info(f"Transform complete : {len(clean_df)} clean rows, {len(rejected_df)} rejected rows")
 
-    return clean_df,rejected_df
+    return clean_df, rejected_df
+
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(levelname)s | %(message)s")
