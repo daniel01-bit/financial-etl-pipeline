@@ -1,8 +1,8 @@
+import argparse
 import logging
 import os
 import sqlite3
 from contextlib import closing
-import argparse
 
 from src.extract import extract_stock_data
 from src.load import (
