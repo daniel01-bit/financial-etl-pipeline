@@ -17,7 +17,7 @@ yfinance ──► extract ──► transform ──► load ──► data/fin
 
 ## Current status
 
-The pipeline works end to end, with 18 tests and CI (`pytest` + `ruff`). An internet connection is only needed when running the real pipeline; the tests run offline.
+The pipeline works end to end, with 28 tests and CI (`pytest` + `ruff`). An internet connection is only needed when running the real pipeline; the tests run offline.
 
 | Stage | File | What it does |
 | :--- | :--- | :--- |
@@ -25,6 +25,8 @@ The pipeline works end to end, with 18 tests and CI (`pytest` + `ruff`). An inte
 | Transform | `src/transform.py` | Moves bad rows to `data/rejected_rows.csv` with a `reject_reason` column. Six reasons: `null_value`, `non_positive_price`, `high_lt_low`, `ohlc_inconsistent`, `negative_volume`, `duplicate_key`. Then computes `daily_return` and `sma_20` (20-day) per ticker, using history already stored in `clean_prices` as context. |
 | Load | `src/load.py` | Three tables: `raw_prices` (raw, append-only), `clean_prices` (`PRIMARY KEY (ticker, trade_date)`, upsert via `ON CONFLICT DO UPDATE`, `CHECK (close > 0 AND high >= low)`, never overwrites existing indicator values with `NULL`), and `etl_run_logs`. |
 | Orchestrator | `main.py` | Runs Extract → Transform → Load. Loading and the run log happen in one transaction. If the run errors, or no ticker returns any data, it records `FAILED` with the error message and re-raises. Accepts `--tickers` and `--period`. |
+| Report | `src/report.py` | Read-only helpers for the app: read `clean_prices`/`etl_run_logs`, latest row per ticker, close indexed to 100, 7-day price move. |
+| Dashboard | `app.py` | Streamlit app in a burgundy theme: stock picker (choose or type a symbol, pick by group, 7-day movers), a button that runs the pipeline, last-run summary, chart, latest prices, run history and rejected rows. |
 
 ---
 
@@ -43,6 +45,16 @@ python main.py --help
 Example analysis queries are in `sql/analytics.sql`.
 
 `--period` takes `yfinance` values such as `5d`, `1mo`, `6mo`, `1y`. (`INVALID123` in the defaults is intentionally unfetchable, to demonstrate skipping a failing ticker.)
+
+### Dashboard (Streamlit)
+
+```powershell
+python -m streamlit run app.py
+```
+
+Open http://localhost:8501. If the database is empty, the app loads AAPL, MSFT and BBL.BK for 3 months once. Pick up to 8 stocks and press the fetch button to run the pipeline for them. Set `ETL_DB_PATH` to use another database file.
+
+**Deploy on Streamlit Community Cloud:** at share.streamlit.io choose Create app → repo `daniel01-bit/financial-etl-pipeline`, branch `main`, file `app.py` (Advanced settings: Python 3.12) → Deploy. The cloud machine has no permanent disk, so the database starts over whenever the app restarts.
 
 Output files: `data/financial_etl.db`, `data/rejected_rows.csv` (written only on runs that have rejected rows, and overwritten each time), `logs/etl.log`.
 
@@ -64,11 +76,11 @@ ORDER BY run_id DESC;
 ## Tests, CI and lint
 
 ```powershell
-python -m pytest -q          # 18 tests, no network needed
+python -m pytest -q          # 28 tests, no network needed
 python -m ruff check .       # lint (rules E4, E7, E9, F, I in ruff.toml)
 ```
 
-GitHub Actions (`.github/workflows/ci.yml`) runs `ruff check .` and `pytest -q` on every push to `main` and every pull request. The tests cover: reject rules, `daily_return` not crossing tickers, upsert and reruns, the CHECK constraint, the run log, rerunning over overlapping dates without losing indicators, a run with no data being `FAILED`, a raising ticker being skipped, local-time dates, and the CLI.
+GitHub Actions (`.github/workflows/ci.yml`) runs `ruff check .` and `pytest -q` on every push to `main` and every pull request. The tests cover: reject rules, `daily_return` not crossing tickers, upsert and reruns, the CHECK constraint, the run log, rerunning over overlapping dates without losing indicators, a run with no data being `FAILED`, a raising ticker being skipped, local-time dates, retry/backoff, the CLI, the helpers in `src/report.py`, and the Streamlit page (with `AppTest` on a temporary database).
 
 ---
 
@@ -81,6 +93,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs `ruff check .` and `pytest -q` 
 - `data/rejected_rows.csv` is overwritten whenever there are rejected rows, and is not removed when a later run has none.
 - If `init_db` itself fails (for example the database file cannot be opened), no `FAILED` entry is written to `etl_run_logs`.
 - Fetching retries up to 3 times (waits 1s, 2s); if it still fails the ticker is skipped and logged for that run.
+- On Streamlit Community Cloud the database is not permanent (it is lost when the app restarts), and anyone who opens the app can press the fetch button.
 - Scheduling is a manual setup step (for example Windows Task Scheduler calling `python main.py`); it is not automated in the repo.
 
 ---
@@ -95,4 +108,4 @@ GitHub Actions (`.github/workflows/ci.yml`) runs `ruff check .` and `pytest -q` 
 
 ## Development notes
 
-This project is developed by the repository owner, with AI help for guidance and review. Some parts were written with Claude's help: computing indicators from stored history (`history_df` / `_add_indicators`), making a run with no data `FAILED`, and the CI workflow.
+This project is developed by the repository owner, with AI help for guidance and review. Some parts were written with Claude's help: computing indicators from stored history (`history_df` / `_add_indicators`), making a run with no data `FAILED`, the CI workflow, and the Streamlit dashboard (`app.py`, `src/report.py`) with its tests.

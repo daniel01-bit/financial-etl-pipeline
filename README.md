@@ -17,7 +17,7 @@ yfinance ──► extract ──► transform ──► load ──► data/fin
 
 ## สถานะปัจจุบัน
 
-ใช้งานได้ครบตั้งแต่ต้นจนปลาย มีเทสต์ 18 ตัวและ CI (`pytest` + `ruff`) ต้องมีอินเทอร์เน็ตเฉพาะตอนรัน pipeline จริง (เทสต์ไม่ต้องต่อเน็ต)
+ใช้งานได้ครบตั้งแต่ต้นจนปลาย มีเทสต์ 28 ตัวและ CI (`pytest` + `ruff`) ต้องมีอินเทอร์เน็ตเฉพาะตอนรัน pipeline จริง (เทสต์ไม่ต้องต่อเน็ต)
 
 | ส่วน | ไฟล์ | ทำอะไร |
 | :--- | :--- | :--- |
@@ -25,6 +25,8 @@ yfinance ──► extract ──► transform ──► load ──► data/fin
 | Transform | `src/transform.py` | แยกแถวเสีย 6 แบบไปไว้ `data/rejected_rows.csv` พร้อมคอลัมน์ `reject_reason`: `null_value`, `non_positive_price`, `high_lt_low`, `ohlc_inconsistent`, `negative_volume`, `duplicate_key` แล้วคำนวณ `daily_return` และ `sma_20` (20 วัน) แยกต่อ ticker โดยใช้ประวัติที่เก็บไว้ใน `clean_prices` ต่อหน้า batch |
 | Load | `src/load.py` | 3 ตาราง: `raw_prices` (เก็บดิบแบบ append), `clean_prices` (`PRIMARY KEY (ticker, trade_date)`, upsert ด้วย `ON CONFLICT DO UPDATE`, `CHECK (close > 0 AND high >= low)`, ไม่เขียน `NULL` ทับค่า indicator ที่มีอยู่), `etl_run_logs` |
 | Orchestrator | `main.py` | รัน Extract → Transform → Load; โหลดข้อมูลและบันทึก log ใน transaction เดียว ถ้าพังหรือไม่ได้ข้อมูลเลยสักตัว จะบันทึกสถานะ `FAILED` พร้อมข้อความ error แล้ว raise ต่อ รับ `--tickers` และ `--period` |
+| Report | `src/report.py` | ฟังก์ชันอ่านอย่างเดียวสำหรับหน้าแอป: อ่าน `clean_prices`/`etl_run_logs`, ราคาล่าสุดต่อหุ้น, ราคาปิดเทียบฐาน 100, การขยับของราคาใน 7 วัน |
+| Dashboard | `app.py` | แอป Streamlit ธีมเบอร์กันดี: ตัวเลือกหุ้น (เลือกหรือพิมพ์เอง, ตัวช่วยเลือกตามกลุ่ม, หุ้นที่ขยับแรง 7 วัน), ปุ่มรัน pipeline, สรุปรอบล่าสุด, กราฟ, ตารางราคาล่าสุด, ประวัติการรัน และแถวที่ถูกปฏิเสธ |
 
 ---
 
@@ -43,6 +45,16 @@ python main.py --help
 ตัวอย่าง query วิเคราะห์ข้อมูลอยู่ที่ `sql/analytics.sql`
 
 `--period` ใช้ค่าตาม `yfinance` เช่น `5d`, `1mo`, `6mo`, `1y` (`INVALID123` ในค่าเริ่มต้นตั้งใจให้ดึงไม่ได้ เพื่อสาธิตการข้าม ticker ที่พัง)
+
+### Dashboard (Streamlit)
+
+```powershell
+python -m streamlit run app.py
+```
+
+เปิดที่ http://localhost:8501 ถ้าฐานข้อมูลยังว่าง แอปจะดึง AAPL, MSFT, BBL.BK ย้อนหลัง 3 เดือนให้หนึ่งครั้ง เลือกหุ้นได้สูงสุด 8 ตัว แล้วกด “ดึงข้อมูลล่าสุด” เพื่อรัน pipeline กับหุ้นที่เลือก เปลี่ยนที่อยู่ฐานข้อมูลได้ด้วยตัวแปร `ETL_DB_PATH`
+
+**ขึ้น Streamlit Community Cloud:** ที่ share.streamlit.io เลือก Create app → repo `daniel01-bit/financial-etl-pipeline`, branch `main`, ไฟล์ `app.py` (Advanced settings: Python 3.12) → Deploy เครื่องบนคลาวด์ไม่เก็บไฟล์ถาวร ฐานข้อมูลจะเริ่มใหม่ทุกครั้งที่แอปถูกรีสตาร์ต
 
 ไฟล์ที่ได้: `data/financial_etl.db`, `data/rejected_rows.csv` (เขียนเฉพาะรอบที่มีแถวเสีย และเขียนทับของเดิม), `logs/etl.log`
 
@@ -64,11 +76,11 @@ ORDER BY run_id DESC;
 ## เทสต์ CI และ lint
 
 ```powershell
-python -m pytest -q          # 18 tests ไม่ต้องต่อเน็ต
+python -m pytest -q          # 28 tests ไม่ต้องต่อเน็ต
 python -m ruff check .       # lint (กฎ E4, E7, E9, F, I ใน ruff.toml)
 ```
 
-GitHub Actions (`.github/workflows/ci.yml`) รัน `ruff check .` และ `pytest -q` ทุกครั้งที่ push เข้า `main` และทุก pull request เทสต์ครอบคลุม: กฎ reject, `daily_return` ไม่ข้าม ticker, upsert และการรันซ้ำ, CHECK constraint, run log, รันซ้ำช่วงวันที่ทับกันแล้ว indicator ไม่หาย, รันที่ไม่ได้ข้อมูลเลยเป็น `FAILED`, ticker ที่ raise ถูกข้าม, วันที่ตามเวลาท้องถิ่น และ CLI
+GitHub Actions (`.github/workflows/ci.yml`) รัน `ruff check .` และ `pytest -q` ทุกครั้งที่ push เข้า `main` และทุก pull request เทสต์ครอบคลุม: กฎ reject, `daily_return` ไม่ข้าม ticker, upsert และการรันซ้ำ, CHECK constraint, run log, รันซ้ำช่วงวันที่ทับกันแล้ว indicator ไม่หาย, รันที่ไม่ได้ข้อมูลเลยเป็น `FAILED`, ticker ที่ raise ถูกข้าม, วันที่ตามเวลาท้องถิ่น, retry/backoff, CLI, ฟังก์ชันใน `src/report.py` และหน้าแอป Streamlit (ด้วย `AppTest` บนฐานข้อมูลชั่วคราว)
 
 ---
 
@@ -81,6 +93,7 @@ GitHub Actions (`.github/workflows/ci.yml`) รัน `ruff check .` และ `
 - `data/rejected_rows.csv` ถูกเขียนทับทุกครั้งที่มีแถวเสีย และไม่ถูกลบเมื่อรอบถัดไปไม่มีแถวเสีย
 - ถ้า `init_db` ล้ม (เช่น เปิดไฟล์ฐานข้อมูลไม่ได้) จะยังไม่มีบันทึก `FAILED` ใน `etl_run_logs`
 - retry/backoff มีสูงสุด 3 ครั้ง (รอ 1s, 2s) ถ้ายังล้ม ticker นั้นจะถูกข้ามและ log ไว้ในรอบนั้น
+- บน Streamlit Community Cloud ฐานข้อมูลไม่ถาวร (หายเมื่อแอปรีสตาร์ต) และปุ่ม “ดึงข้อมูลล่าสุด” ใช้ได้กับทุกคนที่เปิดแอป
 - การตั้งเวลารันอัตโนมัติเป็นขั้นตอนตั้งค่าเอง (เช่น Windows Task Scheduler เรียก `python main.py`) ยังไม่ได้ทำเป็นโค้ดใน repo
 
 ---
@@ -95,4 +108,4 @@ GitHub Actions (`.github/workflows/ci.yml`) รัน `ruff check .` และ `
 
 ## หมายเหตุการพัฒนา
 
-โปรเจกต์นี้พัฒนาโดยเจ้าของ repo โดยมี AI ช่วยไกด์และรีวิว บางส่วนเขียนด้วยความช่วยเหลือของ Claude ได้แก่ การคำนวณ indicator จากประวัติที่เก็บไว้ (`history_df`/`_add_indicators`), การทำให้รันที่ไม่ได้ข้อมูลเป็น `FAILED` และ workflow ของ CI
+โปรเจกต์นี้พัฒนาโดยเจ้าของ repo โดยมี AI ช่วยไกด์และรีวิว บางส่วนเขียนด้วยความช่วยเหลือของ Claude ได้แก่ การคำนวณ indicator จากประวัติที่เก็บไว้ (`history_df`/`_add_indicators`), การทำให้รันที่ไม่ได้ข้อมูลเป็น `FAILED` และ workflow ของ CI, หน้า dashboard Streamlit (`app.py`, `src/report.py`) และเทสต์ของมัน

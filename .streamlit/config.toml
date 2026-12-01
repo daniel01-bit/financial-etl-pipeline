@@ -1,0 +1,21 @@
+# Burgundy theme. The app follows the viewer's light/dark setting (⋮ → Settings).
+[theme]
+font = "sans serif"
+
+[theme.light]
+primaryColor = "#7B1E3A"
+backgroundColor = "#FBF7F6"
+secondaryBackgroundColor = "#F1E6E7"
+textColor = "#2A1A1E"
+
+[theme.dark]
+primaryColor = "#E07A92"
+backgroundColor = "#1A1214"
+secondaryBackgroundColor = "#2A1C20"
+textColor = "#F2E9EA"
+
+[server]
+headless = true
+
+[browser]
+gatherUsageStats = false
