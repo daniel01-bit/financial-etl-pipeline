@@ -1,5 +1,7 @@
 # financial-etl-pipeline
 
+[![Open in Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://financial-etl-pipeline.streamlit.app/)
+
 🇹🇭 ภาษาไทย | [🇬🇧 English](README.en.md)
 
 **ลองใช้ dashboard ออนไลน์:** https://financial-etl-pipeline.streamlit.app/
@@ -28,7 +30,7 @@ yfinance ──► extract ──► transform ──► load ──► data/fin
 | Load | `src/load.py` | 3 ตาราง: `raw_prices` (เก็บดิบแบบ append), `clean_prices` (`PRIMARY KEY (ticker, trade_date)`, upsert ด้วย `ON CONFLICT DO UPDATE`, `CHECK (close > 0 AND high >= low)`, ไม่เขียน `NULL` ทับค่า indicator ที่มีอยู่), `etl_run_logs` |
 | Orchestrator | `main.py` | รัน Extract → Transform → Load; โหลดข้อมูลและบันทึก log ใน transaction เดียว ถ้าพังหรือไม่ได้ข้อมูลเลยสักตัว จะบันทึกสถานะ `FAILED` พร้อมข้อความ error แล้ว raise ต่อ รับ `--tickers` และ `--period` |
 | Report | `src/report.py` | ฟังก์ชันอ่านอย่างเดียวสำหรับหน้าแอป: อ่าน `clean_prices`/`etl_run_logs`, ราคาล่าสุดต่อหุ้น, ราคาปิดเทียบฐาน 100, การขยับของราคาใน 7 วัน |
-| Dashboard | `app.py` | แอป Streamlit ธีมเบอร์กันดี: ตัวเลือกหุ้น (เลือกหรือพิมพ์เอง, ตัวช่วยเลือกตามกลุ่ม, หุ้นที่ขยับแรง 7 วัน), ปุ่มรัน pipeline, สรุปรอบล่าสุด, กราฟ, ตารางราคาล่าสุด, ประวัติการรัน และแถวที่ถูกปฏิเสธ |
+| Dashboard | `app.py` | แอป Streamlit ธีมเบอร์กันดีโหมดมืด: ตัวเลือกหุ้น (เลือกหรือพิมพ์เอง, ตัวช่วยเลือกตามกลุ่ม, หุ้นที่ขยับแรง 7 วัน), ปุ่มรัน pipeline, สรุปรอบล่าสุด, กราฟ, ตารางราคาล่าสุด, ประวัติการรัน และแถวที่ถูกปฏิเสธ |
 
 ---
 

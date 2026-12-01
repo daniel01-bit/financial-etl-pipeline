@@ -1,5 +1,7 @@
 # financial-etl-pipeline
 
+[![Open in Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://financial-etl-pipeline.streamlit.app/)
+
 [🇹🇭 ภาษาไทย](README.md) | 🇬🇧 English
 
 **Try the dashboard online:** https://financial-etl-pipeline.streamlit.app/
@@ -28,7 +30,7 @@ The pipeline works end to end, with 28 tests and CI (`pytest` + `ruff`). An inte
 | Load | `src/load.py` | Three tables: `raw_prices` (raw, append-only), `clean_prices` (`PRIMARY KEY (ticker, trade_date)`, upsert via `ON CONFLICT DO UPDATE`, `CHECK (close > 0 AND high >= low)`, never overwrites existing indicator values with `NULL`), and `etl_run_logs`. |
 | Orchestrator | `main.py` | Runs Extract → Transform → Load. Loading and the run log happen in one transaction. If the run errors, or no ticker returns any data, it records `FAILED` with the error message and re-raises. Accepts `--tickers` and `--period`. |
 | Report | `src/report.py` | Read-only helpers for the app: read `clean_prices`/`etl_run_logs`, latest row per ticker, close indexed to 100, 7-day price move. |
-| Dashboard | `app.py` | Streamlit app in a burgundy theme: stock picker (choose or type a symbol, pick by group, 7-day movers), a button that runs the pipeline, last-run summary, chart, latest prices, run history and rejected rows. |
+| Dashboard | `app.py` | Streamlit app in a dark burgundy theme: stock picker (choose or type a symbol, pick by group, 7-day movers), a button that runs the pipeline, last-run summary, chart, latest prices, run history and rejected rows. |
 
 ---
 
