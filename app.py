@@ -34,19 +34,11 @@ STOCK_GROUPS: dict[str, tuple[str, ...]] = {
     "AI และชิป": ("NVDA", "AMD", "AVGO", "TSM", "MU", "ARM"),
     "ETF": ("SPY", "QQQ", "GLD", "TLT"),
 }
-# Burgundy family for chart series, distinct enough to tell lines apart, per theme.
-SERIES_LIGHT = ["#7B1E3A", "#C2456A", "#E58FA3", "#A0705F", "#4A0F22", "#C08A2E", "#8E5B9A", "#5F7C8A"]
-SERIES_DARK = ["#F08FA6", "#C9466C", "#F7CCD6", "#D4A08C", "#E35D7E", "#E0B460", "#B98BC4", "#8FAFBF"]
+# Burgundy family for chart series on the dark theme, distinct enough to tell lines apart.
+SERIES = ["#F08FA6", "#C9466C", "#F7CCD6", "#D4A08C", "#E35D7E", "#E0B460", "#B98BC4", "#8FAFBF"]
 
 st.set_page_config(page_title="Financial ETL Pipeline", page_icon="📈", layout="wide")
 ss = st.session_state
-
-
-def is_dark() -> bool:
-    try:
-        return st.context.theme.type == "dark"
-    except Exception:
-        return False
 
 
 def run_count() -> int:
@@ -173,7 +165,7 @@ if prices.empty:
 else:
     idx = indexed_close(prices)
     idx["trade_date"] = pd.to_datetime(idx["trade_date"])
-    palette = SERIES_DARK if is_dark() else SERIES_LIGHT
+    palette = SERIES
     color = alt.Color("ticker:N", title="หุ้น",
                       scale=alt.Scale(domain=shown, range=palette[: max(1, len(shown))]))
     chart = (
