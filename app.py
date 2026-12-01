@@ -34,8 +34,42 @@ STOCK_GROUPS: dict[str, tuple[str, ...]] = {
     "AI และชิป": ("NVDA", "AMD", "AVGO", "TSM", "MU", "ARM"),
     "ETF": ("SPY", "QQQ", "GLD", "TLT"),
 }
-# Burgundy family for chart series on the dark theme, distinct enough to tell lines apart.
-SERIES = ["#F08FA6", "#C9466C", "#F7CCD6", "#D4A08C", "#E35D7E", "#E0B460", "#B98BC4", "#8FAFBF"]
+# Burgundy family for chart series, distinct enough to tell lines apart, per mode.
+SERIES_LIGHT = ["#7B1E3A", "#C2456A", "#E58FA3", "#A0705F", "#4A0F22", "#C08A2E", "#8E5B9A", "#5F7C8A"]
+SERIES_DARK = ["#F08FA6", "#C9466C", "#F7CCD6", "#D4A08C", "#E35D7E", "#E0B460", "#B98BC4", "#8FAFBF"]
+
+# Streamlit cannot switch themes from code, so the dark-mode switch restyles the page with CSS.
+# Colours match the burgundy light theme in .streamlit/config.toml.
+DARK_BG, DARK_PANEL, DARK_TEXT, DARK_MUTED, DARK_BORDER, DARK_ACCENT = (
+    "#1A1214", "#2A1C20", "#F2E9EA", "#C9B5B9", "#4A3036", "#E07A92")
+DARK_CSS = f"""
+<style>
+.stApp, [data-testid="stHeader"], [data-testid="stBottom"] > div {{ background: {DARK_BG}; color: {DARK_TEXT}; }}
+.stApp h1, .stApp h2, .stApp h3, .stApp p, .stApp li, .stApp label, .stApp summary,
+[data-testid="stMetricValue"], [data-testid="stMetricLabel"] * {{ color: {DARK_TEXT}; }}
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] * {{ color: {DARK_MUTED}; }}
+[data-testid="stHeader"] button, [data-testid="stHeader"] span {{ color: {DARK_TEXT}; }}
+.stApp [data-testid="stVerticalBlockBorderWrapper"], .stApp [data-testid="stExpander"] details,
+.stApp [data-testid="stLayoutWrapper"] > div[height] {{ border-color: {DARK_BORDER}; }}
+.stApp [data-testid="stExpander"] details {{ background: {DARK_BG}; }}
+.stApp [data-testid="stMultiSelect"] [role="group"], .stApp [data-testid="stSelectbox"] [role="group"],
+.stApp input {{ background: {DARK_PANEL}; color: {DARK_TEXT}; border-color: {DARK_BORDER}; }}
+.stApp [role="group"] svg {{ color: {DARK_MUTED}; }}
+[role="listbox"], [role="option"] {{ background: {DARK_PANEL}; color: {DARK_TEXT}; }}
+[role="option"]:hover, [role="option"][data-focused] {{ background: {DARK_BORDER}; }}
+.stApp button[kind="secondary"], .stApp button[data-testid="stBaseButton-secondary"] {{
+  background: {DARK_PANEL}; color: {DARK_TEXT}; border-color: {DARK_BORDER}; }}
+.stApp button[data-testid="stBaseButton-primary"] {{ background: {DARK_ACCENT}; border-color: {DARK_ACCENT}; }}
+.stApp button[data-testid="stBaseButton-primary"] * {{ color: {DARK_BG}; }}
+/* Tables draw on a canvas with the light theme: invert them, then turn the hue back. */
+.stApp [data-testid="stDataFrame"] {{ filter: invert(0.92) hue-rotate(180deg); }}
+.stApp [data-testid="stTab"][aria-selected="false"] p {{ color: {DARK_MUTED}; }}
+.stApp button[data-variant="segmented_control"] {{ background: {DARK_PANEL}; border-color: {DARK_BORDER}; }}
+.stApp button[data-variant="segmented_control"] p {{ color: {DARK_MUTED}; }}
+.stApp button[data-variant="segmented_control"][aria-checked="true"] {{ background: {DARK_BORDER}; }}
+.stApp button[data-variant="segmented_control"][aria-checked="true"] p {{ color: {DARK_TEXT}; }}
+</style>
+"""
 
 st.set_page_config(page_title="Financial ETL Pipeline", page_icon="📈", layout="wide")
 ss = st.session_state
@@ -83,7 +117,11 @@ prices_all = read_prices(DB_PATH)
 stored = sorted(prices_all["ticker"].unique().tolist())
 
 # ---- header -------------------------------------------------------------------------------
-st.title("Financial ETL Pipeline")
+title_col, mode_col = st.columns([5, 1], vertical_alignment="center")
+title_col.title("Financial ETL Pipeline")
+dark = mode_col.toggle("โหมดมืด", key="dark_mode")
+if dark:
+    st.markdown(DARK_CSS, unsafe_allow_html=True)
 st.caption("ดึงราคาหุ้นรายวันจาก yfinance → ตรวจและแยกแถวเสีย → คำนวณ daily_return และ SMA 20 → เก็บลง SQLite")
 
 # ---- stock picker -------------------------------------------------------------------------
@@ -165,7 +203,7 @@ if prices.empty:
 else:
     idx = indexed_close(prices)
     idx["trade_date"] = pd.to_datetime(idx["trade_date"])
-    palette = SERIES
+    palette = SERIES_DARK if dark else SERIES_LIGHT
     color = alt.Color("ticker:N", title="หุ้น",
                       scale=alt.Scale(domain=shown, range=palette[: max(1, len(shown))]))
     chart = (
@@ -180,8 +218,17 @@ else:
                      alt.Tooltip("index:Q", title="ดัชนี", format=".2f")],
         )
     )
-    base_line = alt.Chart(pd.DataFrame({"y": [100]})).mark_rule(strokeDash=[4, 3], opacity=0.5).encode(y="y:Q")
-    st.altair_chart(chart + base_line, use_container_width=True)
+    base_line = alt.Chart(pd.DataFrame({"y": [100]})).mark_rule(
+        strokeDash=[4, 3], opacity=0.5, color=DARK_MUTED if dark else "#7A6066").encode(y="y:Q")
+    layered = chart + base_line
+    if dark:
+        layered = (
+            layered.configure(background="transparent")
+            .configure_axis(labelColor=DARK_MUTED, titleColor=DARK_MUTED, gridColor=DARK_BORDER, domainColor=DARK_BORDER)
+            .configure_legend(labelColor=DARK_TEXT, titleColor=DARK_TEXT)
+            .configure_view(stroke=None)
+        )
+    st.altair_chart(layered, use_container_width=True)
     st.caption("ทุกหุ้นเริ่มที่ 100 ในวันแรกที่มีข้อมูล เพื่อเทียบการเคลื่อนไหวของหุ้นที่ราคาต่างระดับกันได้")
 
 # ---- tables -------------------------------------------------------------------------------

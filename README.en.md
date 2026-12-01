@@ -21,7 +21,7 @@ yfinance ──► extract ──► transform ──► load ──► data/fin
 
 ## Current status
 
-The pipeline works end to end, with 28 tests and CI (`pytest` + `ruff`). An internet connection is only needed when running the real pipeline; the tests run offline.
+The pipeline works end to end, with 29 tests and CI (`pytest` + `ruff`). An internet connection is only needed when running the real pipeline; the tests run offline.
 
 | Stage | File | What it does |
 | :--- | :--- | :--- |
@@ -30,7 +30,7 @@ The pipeline works end to end, with 28 tests and CI (`pytest` + `ruff`). An inte
 | Load | `src/load.py` | Three tables: `raw_prices` (raw, append-only), `clean_prices` (`PRIMARY KEY (ticker, trade_date)`, upsert via `ON CONFLICT DO UPDATE`, `CHECK (close > 0 AND high >= low)`, never overwrites existing indicator values with `NULL`), and `etl_run_logs`. |
 | Orchestrator | `main.py` | Runs Extract → Transform → Load. Loading and the run log happen in one transaction. If the run errors, or no ticker returns any data, it records `FAILED` with the error message and re-raises. Accepts `--tickers` and `--period`. |
 | Report | `src/report.py` | Read-only helpers for the app: read `clean_prices`/`etl_run_logs`, latest row per ticker, close indexed to 100, 7-day price move. |
-| Dashboard | `app.py` | Streamlit app in a dark burgundy theme: stock picker (choose or type a symbol, pick by group, 7-day movers), a button that runs the pipeline, last-run summary, chart, latest prices, run history and rejected rows. |
+| Dashboard | `app.py` | Streamlit app in a burgundy theme with a dark-mode switch: stock picker (choose or type a symbol, pick by group, 7-day movers), a button that runs the pipeline, last-run summary, chart, latest prices, run history and rejected rows. |
 
 ---
 
@@ -82,7 +82,7 @@ ORDER BY run_id DESC;
 ## Tests, CI and lint
 
 ```powershell
-python -m pytest -q          # 28 tests, no network needed
+python -m pytest -q          # 29 tests, no network needed
 python -m ruff check .       # lint (rules E4, E7, E9, F, I in ruff.toml)
 ```
 

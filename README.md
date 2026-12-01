@@ -20,7 +20,7 @@ yfinance ──► extract ──► transform ──► load ──► data/fin
 
 ## สถานะปัจจุบัน
 
-ใช้งานได้ครบตั้งแต่ต้นจนปลาย มีเทสต์ 28 ตัวและ CI (`pytest` + `ruff`) ต้องมีอินเทอร์เน็ตเฉพาะตอนรัน pipeline จริง (เทสต์ไม่ต้องต่อเน็ต)
+ใช้งานได้ครบตั้งแต่ต้นจนปลาย มีเทสต์ 29 ตัวและ CI (`pytest` + `ruff`) ต้องมีอินเทอร์เน็ตเฉพาะตอนรัน pipeline จริง (เทสต์ไม่ต้องต่อเน็ต)
 
 | ส่วน | ไฟล์ | ทำอะไร |
 | :--- | :--- | :--- |
@@ -29,7 +29,7 @@ yfinance ──► extract ──► transform ──► load ──► data/fin
 | Load | `src/load.py` | 3 ตาราง: `raw_prices` (เก็บดิบแบบ append), `clean_prices` (`PRIMARY KEY (ticker, trade_date)`, upsert ด้วย `ON CONFLICT DO UPDATE`, `CHECK (close > 0 AND high >= low)`, ไม่เขียน `NULL` ทับค่า indicator ที่มีอยู่), `etl_run_logs` |
 | Orchestrator | `main.py` | รัน Extract → Transform → Load; โหลดข้อมูลและบันทึก log ใน transaction เดียว ถ้าพังหรือไม่ได้ข้อมูลเลยสักตัว จะบันทึกสถานะ `FAILED` พร้อมข้อความ error แล้ว raise ต่อ รับ `--tickers` และ `--period` |
 | Report | `src/report.py` | ฟังก์ชันอ่านอย่างเดียวสำหรับหน้าแอป: อ่าน `clean_prices`/`etl_run_logs`, ราคาล่าสุดต่อหุ้น, ราคาปิดเทียบฐาน 100, การขยับของราคาใน 7 วัน |
-| Dashboard | `app.py` | แอป Streamlit ธีมเบอร์กันดีโหมดมืด: ตัวเลือกหุ้น (เลือกหรือพิมพ์เอง, ตัวช่วยเลือกตามกลุ่ม, หุ้นที่ขยับแรง 7 วัน), ปุ่มรัน pipeline, สรุปรอบล่าสุด, กราฟ, ตารางราคาล่าสุด, ประวัติการรัน และแถวที่ถูกปฏิเสธ |
+| Dashboard | `app.py` | แอป Streamlit ธีมเบอร์กันดี มีสวิตช์โหมดมืด: ตัวเลือกหุ้น (เลือกหรือพิมพ์เอง, ตัวช่วยเลือกตามกลุ่ม, หุ้นที่ขยับแรง 7 วัน), ปุ่มรัน pipeline, สรุปรอบล่าสุด, กราฟ, ตารางราคาล่าสุด, ประวัติการรัน และแถวที่ถูกปฏิเสธ |
 
 ---
 
@@ -81,7 +81,7 @@ ORDER BY run_id DESC;
 ## เทสต์ CI และ lint
 
 ```powershell
-python -m pytest -q          # 28 tests ไม่ต้องต่อเน็ต
+python -m pytest -q          # 29 tests ไม่ต้องต่อเน็ต
 python -m ruff check .       # lint (กฎ E4, E7, E9, F, I ใน ruff.toml)
 ```
 
