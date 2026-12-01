@@ -1,11 +1,11 @@
-# Burgundy theme on a dark base: the whole app opens in dark mode.
+# Burgundy light theme is the default. The app has its own dark-mode switch (see DARK_CSS in app.py).
 [theme]
-base = "dark"
+base = "light"
 font = "sans serif"
-primaryColor = "#E07A92"
-backgroundColor = "#1A1214"
-secondaryBackgroundColor = "#2A1C20"
-textColor = "#F2E9EA"
+primaryColor = "#7B1E3A"
+backgroundColor = "#FBF7F6"
+secondaryBackgroundColor = "#F1E6E7"
+textColor = "#2A1A1E"
 
 [server]
 headless = true

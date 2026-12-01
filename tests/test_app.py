@@ -57,3 +57,12 @@ def test_run_button_calls_pipeline_with_picked_tickers(seeded_db, monkeypatch):
     at.button(key="run_go").click().run()
     assert not at.exception
     assert calls == [(["AAPL", "BBL.BK"], "1mo")]
+
+
+def test_dark_mode_is_off_by_default_and_switch_adds_dark_styles(seeded_db):
+    at = _run()
+    assert at.toggle(key="dark_mode").value is False
+    assert not any("<style>" in m.value for m in at.markdown)
+    at.toggle(key="dark_mode").set_value(True).run()
+    assert not at.exception
+    assert any("<style>" in m.value for m in at.markdown)
