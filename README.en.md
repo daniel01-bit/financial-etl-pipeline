@@ -2,6 +2,8 @@
 
 [🇹🇭 ภาษาไทย](README.md) | 🇬🇧 English
 
+**Try the dashboard online:** https://financial-etl-pipeline.streamlit.app/
+
 A small ETL pipeline (Python + Pandas + SQLite): fetch daily stock prices from `yfinance` → validate and quarantine bad rows → compute `daily_return` and `sma_20` → load into SQLite so reruns never create duplicates, with a log entry for every run.
 
 ```text
@@ -53,6 +55,8 @@ python -m streamlit run app.py
 ```
 
 Open http://localhost:8501. If the database is empty, the app loads AAPL, MSFT and BBL.BK for 3 months once. Pick up to 8 stocks and press the fetch button to run the pipeline for them. Set `ETL_DB_PATH` to use another database file.
+
+The app is deployed at https://financial-etl-pipeline.streamlit.app/ (Streamlit Community Cloud, from the `main` branch).
 
 **Deploy on Streamlit Community Cloud:** at share.streamlit.io choose Create app → repo `daniel01-bit/financial-etl-pipeline`, branch `main`, file `app.py` (Advanced settings: Python 3.12) → Deploy. The cloud machine has no permanent disk, so the database starts over whenever the app restarts.
 

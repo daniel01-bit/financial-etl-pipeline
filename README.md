@@ -2,6 +2,8 @@
 
 🇹🇭 ภาษาไทย | [🇬🇧 English](README.en.md)
 
+**ลองใช้ dashboard ออนไลน์:** https://financial-etl-pipeline.streamlit.app/
+
 ETL pipeline ขนาดเล็ก (Python + Pandas + SQLite): ดึงราคาหุ้นรายวันจาก `yfinance` → ตรวจและแยกแถวเสีย → คำนวณ `daily_return` และ `sma_20` → โหลดลง SQLite แบบรันซ้ำได้โดยข้อมูลไม่ซ้ำ พร้อมบันทึกผลของทุกรอบ
 
 ```text
@@ -53,6 +55,8 @@ python -m streamlit run app.py
 ```
 
 เปิดที่ http://localhost:8501 ถ้าฐานข้อมูลยังว่าง แอปจะดึง AAPL, MSFT, BBL.BK ย้อนหลัง 3 เดือนให้หนึ่งครั้ง เลือกหุ้นได้สูงสุด 8 ตัว แล้วกด “ดึงข้อมูลล่าสุด” เพื่อรัน pipeline กับหุ้นที่เลือก เปลี่ยนที่อยู่ฐานข้อมูลได้ด้วยตัวแปร `ETL_DB_PATH`
+
+แอปนี้ deploy ไว้ที่ https://financial-etl-pipeline.streamlit.app/ (Streamlit Community Cloud จาก branch `main`)
 
 **ขึ้น Streamlit Community Cloud:** ที่ share.streamlit.io เลือก Create app → repo `daniel01-bit/financial-etl-pipeline`, branch `main`, ไฟล์ `app.py` (Advanced settings: Python 3.12) → Deploy เครื่องบนคลาวด์ไม่เก็บไฟล์ถาวร ฐานข้อมูลจะเริ่มใหม่ทุกครั้งที่แอปถูกรีสตาร์ต
 
