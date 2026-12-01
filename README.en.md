@@ -40,6 +40,8 @@ python main.py --tickers AAPL TSLA --period 5d          # choose tickers and per
 python main.py --help
 ```
 
+Example analysis queries are in `sql/analytics.sql`.
+
 `--period` takes `yfinance` values such as `5d`, `1mo`, `6mo`, `1y`. (`INVALID123` in the defaults is intentionally unfetchable, to demonstrate skipping a failing ticker.)
 
 Output files: `data/financial_etl.db`, `data/rejected_rows.csv` (written only on runs that have rejected rows, and overwritten each time), `logs/etl.log`.
@@ -78,17 +80,16 @@ GitHub Actions (`.github/workflows/ci.yml`) runs `ruff check .` and `pytest -q` 
 - `raw_prices` is append-only, so repeated runs add duplicate raw rows (intentional raw history).
 - `data/rejected_rows.csv` is overwritten whenever there are rejected rows, and is not removed when a later run has none.
 - If `init_db` itself fails (for example the database file cannot be opened), no `FAILED` entry is written to `etl_run_logs`.
-- No retry/backoff for transient API errors (the ticker is skipped for that run) and no scheduled runs yet.
-- No type hints yet.
+- Fetching retries up to 3 times (waits 1s, 2s); if it still fails the ticker is skipped and logged for that run.
+- Scheduling is a manual setup step (for example Windows Task Scheduler calling `python main.py`); it is not automated in the repo.
 
 ---
 
 ## Next steps
 
-1. Add type hints to the main functions
-2. Retry with backoff in `extract`
-3. Add `sql/analytics.sql` with sample queries (top movers, cumulative return)
-4. Schedule runs (for example Windows Task Scheduler)
+1. Schedule runs (for example Windows Task Scheduler)
+2. Add more queries to `sql/analytics.sql` (for example cumulative return)
+3. Move defaults to a config file / `.env`
 
 ---
 
