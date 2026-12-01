@@ -48,9 +48,6 @@ def run_pipeline(tickers: list[str], period: str="1mo", db_path: str =DEFAULT_DB
         rows_extracted = len(raw_df)
 
         if raw_df.empty:
-            raise ValueError(f"No data extracted for any ticker {tickers}")
-
-        if raw_df.empty:
             raise ValueError(f"No data extracted for any ticker: {tickers}")
 
         

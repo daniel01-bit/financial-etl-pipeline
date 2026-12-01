@@ -1,7 +1,7 @@
 from main import DEFAULT_TICKERS, parse_args
 
 
-def test_parse_arge_defaults():
+def test_parse_args_defaults():
 
     args = parse_args([])
 
