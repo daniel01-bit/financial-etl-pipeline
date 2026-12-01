@@ -40,6 +40,8 @@ python main.py --tickers AAPL TSLA --period 5d          # ระบุหุ้�
 python main.py --help
 ```
 
+ตัวอย่าง query วิเคราะห์ข้อมูลอยู่ที่ `sql/analytics.sql`
+
 `--period` ใช้ค่าตาม `yfinance` เช่น `5d`, `1mo`, `6mo`, `1y` (`INVALID123` ในค่าเริ่มต้นตั้งใจให้ดึงไม่ได้ เพื่อสาธิตการข้าม ticker ที่พัง)
 
 ไฟล์ที่ได้: `data/financial_etl.db`, `data/rejected_rows.csv` (เขียนเฉพาะรอบที่มีแถวเสีย และเขียนทับของเดิม), `logs/etl.log`
@@ -78,17 +80,16 @@ GitHub Actions (`.github/workflows/ci.yml`) รัน `ruff check .` และ `
 - `raw_prices` เป็น append-only จึงมีแถวซ้ำเมื่อรันหลายรอบ (ตั้งใจเก็บเป็นประวัติดิบ)
 - `data/rejected_rows.csv` ถูกเขียนทับทุกครั้งที่มีแถวเสีย และไม่ถูกลบเมื่อรอบถัดไปไม่มีแถวเสีย
 - ถ้า `init_db` ล้ม (เช่น เปิดไฟล์ฐานข้อมูลไม่ได้) จะยังไม่มีบันทึก `FAILED` ใน `etl_run_logs`
-- ยังไม่มี retry/backoff เมื่อ API ล้มชั่วคราว (ticker นั้นจะถูกข้ามในรอบนั้น) และยังไม่มีการตั้งเวลารันอัตโนมัติ
-- ยังไม่มี type hints
+- retry/backoff มีสูงสุด 3 ครั้ง (รอ 1s, 2s) ถ้ายังล้ม ticker นั้นจะถูกข้ามและ log ไว้ในรอบนั้น
+- การตั้งเวลารันอัตโนมัติเป็นขั้นตอนตั้งค่าเอง (เช่น Windows Task Scheduler เรียก `python main.py`) ยังไม่ได้ทำเป็นโค้ดใน repo
 
 ---
 
 ## แนวทางพัฒนาต่อ
 
-1. เพิ่ม type hints ที่ฟังก์ชันหลัก
-2. retry + backoff ใน `extract`
-3. เพิ่มไฟล์ `sql/analytics.sql` ตัวอย่าง query (top movers, cumulative return)
-4. ตั้งเวลารันอัตโนมัติ (เช่น Windows Task Scheduler)
+1. ตั้งเวลารันอัตโนมัติ (เช่น Windows Task Scheduler)
+2. เพิ่ม query ใน `sql/analytics.sql` (เช่น cumulative return)
+3. ย้ายค่าตั้งต้นไปไฟล์ config / `.env`
 
 ---
 
