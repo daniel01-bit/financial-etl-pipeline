@@ -4,7 +4,6 @@
 
 🇹🇭 ภาษาไทย | [🇬🇧 English](README.en.md)
 
-**ลองใช้ dashboard ออนไลน์:** https://financial-etl-pipeline.streamlit.app/
 
 ETL pipeline ขนาดเล็ก (Python + Pandas + SQLite): ดึงราคาหุ้นรายวันจาก `yfinance` → ตรวจและแยกแถวเสีย → คำนวณ `daily_return` และ `sma_20` → โหลดลง SQLite แบบรันซ้ำได้โดยข้อมูลไม่ซ้ำ พร้อมบันทึกผลของทุกรอบ
 
