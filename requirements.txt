@@ -1,3 +1,5 @@
 yfinance
 pandas
 pytest
+streamlit>=1.67
+altair
