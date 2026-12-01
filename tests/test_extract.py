@@ -24,7 +24,42 @@ class _FakeTicker :
 
 def test_extract_skips_ticker_that_raises(monkeypatch) :
     monkeypatch.setattr("src.extract.yf.Ticker",_FakeTicker)
+    monkeypatch.setattr("src.extract.time.sleep", lambda s: None)
     df =  extract_stock_data(["GOOD","BAD"])
 
     assert set(df["ticker"]) == {"GOOD"}
     assert len(df) == 2
+
+
+class _FlakyTicker(_FakeTicker):
+    calls = 0
+
+    def history(self, period="1mo"):
+        type(self).calls += 1
+        if type(self).calls <= 2:
+            raise RuntimeError("temporary")
+        return super().history(period)
+
+
+def test_extract_retries_then_succeeds(monkeypatch):
+    _FlakyTicker.calls = 0
+    sleeps = []
+    monkeypatch.setattr("src.extract.yf.Ticker", _FlakyTicker)
+    monkeypatch.setattr("src.extract.time.sleep", sleeps.append)
+
+    df = extract_stock_data(["GOOD"])
+
+    assert _FlakyTicker.calls == 3
+    assert sleeps == [1.0, 2.0]
+    assert len(df) == 2
+
+
+def test_extract_gives_up_after_max_retries(monkeypatch):
+    sleeps = []
+    monkeypatch.setattr("src.extract.yf.Ticker", _FakeTicker)
+    monkeypatch.setattr("src.extract.time.sleep", sleeps.append)
+
+    df = extract_stock_data(["BAD"])
+
+    assert df.empty
+    assert sleeps == [1.0, 2.0] 

@@ -1,5 +1,6 @@
 import logging
 import os
+import time
 from datetime import datetime, timezone
 
 import pandas as pd
@@ -7,6 +8,8 @@ import yfinance as yf
 
 logger = logging.getLogger(__name__)
 
+MAX_RETRIES = 3
+BACKOFF_SECONDS = 1.0
 
 def to_trade_date(series: pd.Series) -> pd.Series:
     s = pd.to_datetime(series)
@@ -14,13 +17,23 @@ def to_trade_date(series: pd.Series) -> pd.Series:
         s = s.dt.tz_localize(None)
     return s.dt.strftime("%Y-%m-%d")
 
+def _fetch_history(ticker: str , period: str) -> pd.DataFrame :
+    for attempt in range(1,MAX_RETRIES+1) :
+        try:
+            return yf.Ticker(ticker).history(period=period)
+        except Exception as e :
+            if attempt == MAX_RETRIES:
+                raise
+            wait = BACKOFF_SECONDS  * 2 ** (attempt - 1)
+            logger.warning(f"{ticker} attempt {attempt} failed: {e}; retry in {wait}s")
+            time.sleep(wait)
 def extract_stock_data(tickers: list[str],period: str ="1mo") -> pd.DataFrame:
     all_data =[]
 
     for ticker in tickers :
         try :
             logger.info(f"Fetching {ticker}:")
-            df = yf.Ticker(ticker).history(period=period)
+            df = _fetch_history(ticker,period)
             if df.empty:
                 logger.warning(f"No data found for {ticker}")
                 continue
