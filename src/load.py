@@ -1,8 +1,10 @@
 import logging
 import os
 import sqlite3
+from collections.abc import Callable
 from contextlib import closing
 from datetime import datetime, timezone
+from typing import Any
 
 import pandas as pd
 
@@ -10,15 +12,15 @@ logger = logging.getLogger(__name__)
 DEFAULT_DB_PATH = "data/financial_etl.db"
 
 
-def _now_utc():
+def _now_utc() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _none_if_na(value, cast):
+def _none_if_na(value: Any , cast: Callable[[Any],Any]) -> Any:
     return None if pd.isna(value) else cast(value)
 
 
-def init_db(db_path=DEFAULT_DB_PATH):
+def init_db(db_path: str = DEFAULT_DB_PATH) -> None:
     db_dir = os.path.dirname(db_path)
     if db_dir:
         os.makedirs(db_dir, exist_ok=True)
@@ -67,7 +69,7 @@ def init_db(db_path=DEFAULT_DB_PATH):
     logger.info(f"Database initialized at {db_path}")
 
 
-def load_clean_prices(clean_df, conn):
+def load_clean_prices(clean_df: pd.DataFrame, conn: sqlite3.Connection) -> int:
     if clean_df.empty:
         return 0
 
@@ -110,7 +112,7 @@ def load_clean_prices(clean_df, conn):
     return affected
 
 
-def fetch_price_history(raw_df, conn, lookback=19):
+def fetch_price_history(raw_df: pd.DataFrame, conn: sqlite3.Connection, lookback: int=19) -> pd.DataFrame:
     """Return stored closes that the indicators for raw_df depend on.
 
     For each ticker in raw_df: the `lookback` stored days before the batch's
@@ -150,7 +152,7 @@ def fetch_price_history(raw_df, conn, lookback=19):
     return pd.concat(frames, ignore_index=True)
 
 
-def load_raw_prices(raw_df, conn):
+def load_raw_prices(raw_df: pd.DataFrame, conn: sqlite3.Connection) -> int:
     if raw_df.empty:
         return 0
 
@@ -181,8 +183,13 @@ def load_raw_prices(raw_df, conn):
     return affected
 
 
-def log_etl_run(conn, rows_extracted, rows_loaded, rows_rejected,
-                status, error_message=None):
+def log_etl_run(
+        conn: sqlite3.Connection,       
+        rows_extracted: int, 
+        rows_loaded: int, 
+        rows_rejected: int,
+        status: str, 
+        error_message: str | None=None) -> None:
     """จดผลของการรันหนึ่งรอบลง etl_run_logs"""
     sql = """
         INSERT INTO etl_run_logs (
@@ -205,7 +212,7 @@ if __name__ == "__main__":
 
     test_db = "data/test_load.db"
     if os.path.exists(test_db):
-        os.remove(test_db)  # เริ่มจากฐานข้อมูลว่างทุกครั้ง
+        os.remove(test_db) 
     init_db(test_db)
 
     sample_clean = pd.DataFrame([
@@ -215,7 +222,7 @@ if __name__ == "__main__":
          "low": 100.0, "close": 105.0, "volume": 1200, "daily_return": 0.05, "sma_20": None},
     ])
     changed = sample_clean.copy()
-    changed.loc[1, "close"] = 106.0  # รอบสองวันที่ 11-02 มีค่าใหม่
+    changed.loc[1, "close"] = 106.0  
 
     with closing(sqlite3.connect(test_db)) as conn:
         with conn:  # สำเร็จทั้งหมด หรือยกเลิกทั้งหมด

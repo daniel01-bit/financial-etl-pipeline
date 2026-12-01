@@ -8,13 +8,13 @@ import yfinance as yf
 logger = logging.getLogger(__name__)
 
 
-def to_trade_date(series) :
+def to_trade_date(series: pd.Series) -> pd.Series:
     s = pd.to_datetime(series)
     if s.dt.tz is not None :
         s = s.dt.tz_localize(None)
     return s.dt.strftime("%Y-%m-%d")
 
-def extract_stock_data(tickers,period="1mo"):
+def extract_stock_data(tickers: list[str],period: str ="1mo") -> pd.DataFrame:
     all_data =[]
 
     for ticker in tickers :
