@@ -18,7 +18,7 @@ from src.transform import transform_stock_data
 logger = logging.getLogger(__name__)
 
 
-def setup_logging(log_path="logs/etl.log"):
+def setup_logging(log_path: str="logs/etl.log") -> None:
     log_dir = os.path.dirname(log_path)
     if log_dir:
         os.makedirs(log_dir, exist_ok=True)
@@ -34,7 +34,7 @@ def setup_logging(log_path="logs/etl.log"):
     )
 
 
-def run_pipeline(tickers, period="1mo", db_path=DEFAULT_DB_PATH):
+def run_pipeline(tickers: list[str], period: str="1mo", db_path: str =DEFAULT_DB_PATH) -> None:
     init_db(db_path)
 
     rows_extracted = 0
@@ -53,8 +53,7 @@ def run_pipeline(tickers, period="1mo", db_path=DEFAULT_DB_PATH):
         if raw_df.empty:
             raise ValueError(f"No data extracted for any ticker: {tickers}")
 
-        # Stored history lets the first rows of this batch get correct
-        # daily_return / sma_20 instead of NULL.
+        
         with closing(sqlite3.connect(db_path)) as conn:
             history_df = fetch_price_history(raw_df, conn)
 
@@ -89,7 +88,7 @@ def run_pipeline(tickers, period="1mo", db_path=DEFAULT_DB_PATH):
 
 DEFAULT_TICKERS = ["AAPL", "MSFT", "BBL.BK", "INVALID123"]
 
-def parse_args(argv=None):
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Financial ETL pipeline")
     parser.add_argument(
         "--tickers", nargs="+", default=DEFAULT_TICKERS,

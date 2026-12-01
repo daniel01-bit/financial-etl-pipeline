@@ -9,7 +9,7 @@ logger = logging.getLogger(__name__)
 SMA_WINDOW = 20
 
 
-def _add_indicators(clean_df, history_df=None):
+def _add_indicators(clean_df: pd.DataFrame, history_df: pd.DataFrame | None = None) -> pd.DataFrame:
     """Add daily_return and sma_20, using stored history for context.
 
     history_df holds earlier rows already in clean_prices (ticker, trade_date,
@@ -44,7 +44,7 @@ REQUIRED_COLS = ["ticker", "trade_date", "open", "high", "low", "close", "volume
 PRICE_COLS = ["open", "high", "low", "close"]
 
 
-def _hard_rules(df):
+def _hard_rules(df: pd.DataFrame) -> dict[str,pd.Series]:
     """Per-row rules that make a row unusable. True = the rule is violated."""
     return {
         "null_value": df[REQUIRED_COLS].isna().any(axis=1),
@@ -56,7 +56,7 @@ def _hard_rules(df):
     }
 
 
-def transform_stock_data(raw_df, history_df=None):
+def transform_stock_data(raw_df: pd.DataFrame, history_df: pd.DataFrame | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
     if raw_df.empty:
         logger.warning("Input DataFrame is empty. Skipping transform.")
         return pd.DataFrame(), pd.DataFrame()
