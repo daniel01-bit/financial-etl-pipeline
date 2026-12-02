@@ -10,7 +10,7 @@ import main
 def test_run_fails_when_no_ticker_returns_data(tmp_path, monkeypatch) :
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(main , "extract_stock_data",
-lambda tickers , period="1mo" : pd.DataFrame())
+lambda tickers , period="1mo", **_ : pd.DataFrame())
     db_path = str(tmp_path/"test.db")
 
     with pytest.raises(ValueError,match="No data extracted") :

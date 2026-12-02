@@ -166,13 +166,19 @@ with st.container(border=True):
                        icon=":material/download:", use_container_width=True, key="run_go",
                        disabled=not ss["picked"])
     if go:
-        with st.spinner("กำลังรัน pipeline…"):
-            try:
-                run_pipeline(list(ss["picked"]), period=period, db_path=DB_PATH)
-            except Exception as e:
-                st.error(f"รันไม่สำเร็จ: {e}")
-            else:
-                st.success("รันสำเร็จ ข้อมูลอัปเดตแล้ว")
+        bar = st.progress(0.0, text="เริ่มดึงข้อมูล…")
+
+        def show_progress(done: int, total: int, ticker: str) -> None:
+            # fetching is ~90% of the run; the last 10% is transform + load
+            bar.progress(0.9 * done / total, text=f"ดึงข้อมูล {ticker} ({done}/{total})")
+
+        try:
+            run_pipeline(list(ss["picked"]), period=period, db_path=DB_PATH, on_progress=show_progress)
+        except Exception as e:
+            bar.empty()
+            st.error(f"รันไม่สำเร็จ: {e}")
+        else:
+            bar.progress(1.0, text="ดึงข้อมูลเสร็จแล้ว")
         prices_all = read_prices(DB_PATH)
         stored = sorted(prices_all["ticker"].unique().tolist())
 

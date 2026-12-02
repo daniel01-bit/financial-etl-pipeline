@@ -52,11 +52,18 @@ def test_group_button_adds_ticker_to_picker(seeded_db):
 
 def test_run_button_calls_pipeline_with_picked_tickers(seeded_db, monkeypatch):
     calls = []
-    monkeypatch.setattr("main.run_pipeline", lambda tickers, period, db_path: calls.append((tickers, period)))
+
+    def fake_pipeline(tickers, period, db_path, on_progress=None):
+        calls.append((tickers, period))
+        for i, t in enumerate(tickers, start=1):
+            on_progress(i, len(tickers), t)
+
+    monkeypatch.setattr("main.run_pipeline", fake_pipeline)
     at = _run()
     at.button(key="run_go").click().run()
     assert not at.exception
     assert calls == [(["AAPL", "BBL.BK"], "1mo")]
+    assert not at.success  # the green success box is replaced by a progress bar
 
 
 def test_dark_mode_is_off_by_default_and_switch_adds_dark_styles(seeded_db):

@@ -42,7 +42,7 @@ def _fetch(db_path):
 
 
 def _run_with(monkeypatch, db_path, raw_df):
-    monkeypatch.setattr(main, "extract_stock_data", lambda tickers, period: raw_df.copy())
+    monkeypatch.setattr(main, "extract_stock_data", lambda tickers, period, **_: raw_df.copy())
     main.run_pipeline(["AAPL"], db_path=db_path)
 
 
