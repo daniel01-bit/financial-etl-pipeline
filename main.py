@@ -2,6 +2,7 @@ import argparse
 import logging
 import os
 import sqlite3
+from collections.abc import Callable
 from contextlib import closing
 
 from src.extract import extract_stock_data
@@ -34,7 +35,12 @@ def setup_logging(log_path: str="logs/etl.log") -> None:
     )
 
 
-def run_pipeline(tickers: list[str], period: str="1mo", db_path: str =DEFAULT_DB_PATH) -> None:
+def run_pipeline(
+    tickers: list[str],
+    period: str = "1mo",
+    db_path: str = DEFAULT_DB_PATH,
+    on_progress: Callable[[int, int, str], None] | None = None,
+) -> None:
     init_db(db_path)
 
     rows_extracted = 0
@@ -44,7 +50,7 @@ def run_pipeline(tickers: list[str], period: str="1mo", db_path: str =DEFAULT_DB
     try:
         logger.info(f"Starting ETL pipeline for {tickers} (period={period})")
 
-        raw_df = extract_stock_data(tickers, period=period)
+        raw_df = extract_stock_data(tickers, period=period, on_progress=on_progress)
         rows_extracted = len(raw_df)
 
         if raw_df.empty:

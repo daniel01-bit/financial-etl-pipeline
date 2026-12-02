@@ -63,3 +63,11 @@ def test_extract_gives_up_after_max_retries(monkeypatch):
 
     assert df.empty
     assert sleeps == [1.0, 2.0] 
+
+
+def test_extract_reports_progress_for_every_ticker(monkeypatch):
+    monkeypatch.setattr("src.extract.yf.Ticker", _FakeTicker)
+    monkeypatch.setattr("src.extract.time.sleep", lambda s: None)
+    seen = []
+    extract_stock_data(["GOOD", "BAD"], on_progress=lambda d, n, t: seen.append((d, n, t)))
+    assert seen == [(1, 2, "GOOD"), (2, 2, "BAD")]

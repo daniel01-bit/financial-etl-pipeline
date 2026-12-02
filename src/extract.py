@@ -1,6 +1,7 @@
 import logging
 import os
 import time
+from collections.abc import Callable
 from datetime import datetime, timezone
 
 import pandas as pd
@@ -27,10 +28,15 @@ def _fetch_history(ticker: str , period: str) -> pd.DataFrame :
             wait = BACKOFF_SECONDS  * 2 ** (attempt - 1)
             logger.warning(f"{ticker} attempt {attempt} failed: {e}; retry in {wait}s")
             time.sleep(wait)
-def extract_stock_data(tickers: list[str],period: str ="1mo") -> pd.DataFrame:
+def extract_stock_data(
+    tickers: list[str],
+    period: str = "1mo",
+    on_progress: Callable[[int, int, str], None] | None = None,
+) -> pd.DataFrame:
+    """on_progress(done, total, ticker) is called after each ticker, success or not."""
     all_data =[]
 
-    for ticker in tickers :
+    for i, ticker in enumerate(tickers, start=1):
         try :
             logger.info(f"Fetching {ticker}:")
             df = _fetch_history(ticker,period)
@@ -54,6 +60,9 @@ def extract_stock_data(tickers: list[str],period: str ="1mo") -> pd.DataFrame:
             logger.info(f"Fetched {len(df)} rows for {ticker}")  
         except Exception :
             logger.exception(f"Error fetching {ticker}")
+        finally:
+            if on_progress:
+                on_progress(i, len(tickers), ticker)
 
     if all_data :
         return pd.concat(all_data,ignore_index=True)
@@ -73,4 +82,4 @@ if __name__ == "__main__":
     print(result.head())
     print(f"Total rows: {len(result)}")
     
-     
+     
