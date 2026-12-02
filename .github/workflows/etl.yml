@@ -1,0 +1,101 @@
+name: Scheduled ETL
+
+on:
+  workflow_dispatch:
+    inputs:
+      tickers:
+        description: "Ticker symbols separated by spaces"
+        default: "NVDA AAPL GOOGL ANT SPCX"
+      period:
+        description: "yfinance period (use 3mo for the first run)"
+        default: "5d"
+permissions:
+  contents: write
+
+concurrency:
+  group: scheduled-etl
+  cancel-in-progress: false
+
+jobs:
+  etl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TICKERS: ${{ inputs.tickers || 'NVDA AAPL GOOGL ANT SPCX' }}
+      PERIOD: ${{ inputs.period || '5d' }}
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Check out data branch
+        uses: actions/checkout@v4
+        with:
+          ref: data
+          path: databranch
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Restore database
+        run: |
+          mkdir -p data
+          if [ -f databranch/financial_etl.db ]; then
+            cp databranch/financial_etl.db data/financial_etl.db
+            echo "Restored database from data branch"
+          else
+            echo "No database on data branch yet, starting fresh"
+          fi
+
+      - name: Run ETL
+        run: python main.py --tickers $TICKERS --period "$PERIOD"
+
+      - name: Save database to data branch
+        working-directory: databranch
+        run: |
+          cp ../data/financial_etl.db financial_etl.db
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add financial_etl.db
+          if git diff --cached --quiet; then
+            echo "Database unchanged, nothing to commit"
+          else
+            git commit -m "ETL run $(date -u +%Y-%m-%dT%H:%MZ)"
+            git push
+          fi
+
+      - name: Write run summary
+        if: always()
+        run: |
+          python - >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import os, sqlite3
+          db = "data/financial_etl.db"
+          if not os.path.exists(db):
+              print("No database file")
+          else:
+              con = sqlite3.connect(db)
+              row = con.execute(
+                  "SELECT run_timestamp, status, rows_extracted, rows_loaded,"
+                  " rows_rejected, error_message FROM etl_run_logs"
+                  " ORDER BY rowid DESC LIMIT 1"
+              ).fetchone()
+              print("| time | status | extracted | loaded | rejected | error |")
+              print("|---|---|---|---|---|---|")
+              print("| " + " | ".join(str(v) for v in row) + " |" if row else "| - | no runs | | | | |")
+          PY
+
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: etl-log-${{ github.run_id }}
+          path: |
+            logs/etl.log
+            data/financial_etl.db
+          if-no-files-found: ignore
+          retention-days: 7
