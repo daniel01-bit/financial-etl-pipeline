@@ -99,15 +99,15 @@ GitHub Actions (`.github/workflows/ci.yml`) รัน `ruff check .` และ `
 - ถ้า `init_db` ล้ม (เช่น เปิดไฟล์ฐานข้อมูลไม่ได้) จะยังไม่มีบันทึก `FAILED` ใน `etl_run_logs`
 - retry/backoff มีสูงสุด 3 ครั้ง (รอ 1s, 2s) ถ้ายังล้ม ticker นั้นจะถูกข้ามและ log ไว้ในรอบนั้น
 - บน Streamlit Community Cloud ฐานข้อมูลไม่ถาวร (หายเมื่อแอปรีสตาร์ต) และปุ่ม “ดึงข้อมูลล่าสุด” ใช้ได้กับทุกคนที่เปิดแอป
-- การตั้งเวลารันอัตโนมัติเป็นขั้นตอนตั้งค่าเอง (เช่น Windows Task Scheduler เรียก `python main.py`) ยังไม่ได้ทำเป็นโค้ดใน repo
+- รันอัตโนมัติด้วย GitHub Actions (`.github/workflows/etl.yml`) ทุกวันอังคารถึงเสาร์ 06:17 น. เวลาไทย (23:17 UTC จันทร์ถึงศุกร์) กับหุ้น `NVDA AAPL GOOGL ANT SPCX` แล้วเก็บฐานข้อมูลไว้ใน branch `data` (commit เฉพาะรอบที่สำเร็จ) กดรันเองได้จากแท็บ Actions ด้วย Run workflow
+- GitHub ปิด scheduled workflow อัตโนมัติถ้า repo public ไม่มี activity 60 วัน ถ้าถูกปิดให้เปิดใหม่ที่แท็บ Actions
 
 ---
 
 ## แนวทางพัฒนาต่อ
 
-1. ตั้งเวลารันอัตโนมัติ (เช่น Windows Task Scheduler)
-2. เพิ่ม query ใน `sql/analytics.sql` (เช่น cumulative return)
-3. ย้ายค่าตั้งต้นไปไฟล์ config / `.env`
+1. เพิ่ม query ใน `sql/analytics.sql` (เช่น cumulative return)
+2. ย้ายค่าตั้งต้นไปไฟล์ config / `.env`
 
 ---
 
