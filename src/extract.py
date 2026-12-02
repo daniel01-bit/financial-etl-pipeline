@@ -21,7 +21,10 @@ def to_trade_date(series: pd.Series) -> pd.Series:
 def _fetch_history(ticker: str , period: str) -> pd.DataFrame :
     for attempt in range(1,MAX_RETRIES+1) :
         try:
-            return yf.Ticker(ticker).history(period=period)
+            # auto_adjust=False keeps the real traded prices. The default
+            # (True) back-adjusts all past prices after each dividend, so
+            # rows already stored would no longer match new batches.
+            return yf.Ticker(ticker).history(period=period, auto_adjust=False)
         except Exception as e :
             if attempt == MAX_RETRIES:
                 raise
@@ -82,4 +85,4 @@ if __name__ == "__main__":
     print(result.head())
     print(f"Total rows: {len(result)}")
     
-     
+     

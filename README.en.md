@@ -21,7 +21,7 @@ yfinance ──► extract ──► transform ──► load ──► data/fin
 
 ## Current status
 
-The pipeline works end to end, with 29 tests and CI (`pytest` + `ruff`). An internet connection is only needed when running the real pipeline; the tests run offline.
+The pipeline works end to end, with 31 tests and CI (`pytest` + `ruff`). An internet connection is only needed when running the real pipeline; the tests run offline.
 
 | Stage | File | What it does |
 | :--- | :--- | :--- |
@@ -94,6 +94,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs `ruff check .` and `pytest -q` 
 
 - **Prices are stored as `REAL` (float).** Fine for analysing stock prices, not suitable for ledger or account balances.
 - **On the first run, `sma_20` is `NULL` for the first 19 days of each ticker** (not enough history yet). Later runs use history from `clean_prices`.
+- **Prices are the real traded prices, not dividend-adjusted** (`auto_adjust=False`), so stored rows do not change after each dividend. As a result `daily_return` on an ex-dividend day drops by about the dividend (it is a price return, not a total return).
 - If there is a gap in dates between stored data and a new batch, the first `daily_return` of the batch is computed against the latest stored close.
 - `raw_prices` is append-only, so repeated runs add duplicate raw rows (intentional raw history).
 - `data/rejected_rows.csv` is overwritten whenever there are rejected rows, and is not removed when a later run has none.
