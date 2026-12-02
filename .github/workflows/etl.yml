@@ -9,6 +9,9 @@ on:
       period:
         description: "yfinance period (use 3mo for the first run)"
         default: "5d"
+  schedule:
+    # 23:17 UTC Mon-Fri = 06:17 Bangkok Tue-Sat
+    - cron: "17 23 * * 1-5"
 permissions:
   contents: write
 
