@@ -101,7 +101,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs `ruff check .` and `pytest -q` 
 - If `init_db` itself fails (for example the database file cannot be opened), no `FAILED` entry is written to `etl_run_logs`.
 - Fetching retries up to 3 times (waits 1s, 2s); if it still fails the ticker is skipped and logged for that run.
 - On Streamlit Community Cloud the database is not permanent (it is lost when the app restarts), and anyone who opens the app can press the fetch button.
-- GitHub Actions (`.github/workflows/etl.yml`) runs the pipeline every Tuesday to Saturday at 06:17 Bangkok time (23:17 UTC Monday to Friday) for `NVDA AAPL GOOGL ANT SPCX`, and keeps the database on the `data` branch (committed only after a successful run). You can also start it from the Actions tab with Run workflow.
+- GitHub Actions (`.github/workflows/etl.yml`) runs the pipeline every Tuesday to Saturday at 06:17 Bangkok time (23:17 UTC Monday to Friday) for `NVDA AAPL GOOGL ANT SPCX BBL.BK`, and keeps the database on the `data` branch (committed only after a successful run). You can also start it from the Actions tab with Run workflow.
 - GitHub disables scheduled workflows in a public repository after 60 days with no activity. If that happens, re-enable it in the Actions tab.
 
 ---
