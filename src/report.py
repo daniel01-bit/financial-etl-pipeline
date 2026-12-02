@@ -1,4 +1,4 @@
-"""Read-only queries and summaries over the loaded tables, used by the Streamlit app."""
+
 
 import sqlite3
 from contextlib import closing
@@ -13,7 +13,7 @@ RUN_COLUMNS = ["run_id", "run_timestamp", "rows_extracted", "rows_loaded",
 
 
 def read_prices(db_path: str, tickers: list[str] | None = None) -> pd.DataFrame:
-    """Rows of clean_prices, oldest first; only `tickers` when given."""
+   
     sql = f"SELECT {', '.join(PRICE_COLUMNS)} FROM clean_prices"
     params: list[str] = []
     if tickers:
@@ -25,14 +25,14 @@ def read_prices(db_path: str, tickers: list[str] | None = None) -> pd.DataFrame:
 
 
 def read_runs(db_path: str, limit: int = 20) -> pd.DataFrame:
-    """The most recent rows of etl_run_logs, newest first."""
+    
     sql = f"SELECT {', '.join(RUN_COLUMNS)} FROM etl_run_logs ORDER BY run_id DESC LIMIT ?"
     with closing(sqlite3.connect(db_path)) as conn:
         return pd.read_sql_query(sql, conn, params=[limit])
 
 
 def latest_per_ticker(prices: pd.DataFrame) -> pd.DataFrame:
-    """One row per ticker: its last trading day, with how many days are stored."""
+    
     if prices.empty:
         return pd.DataFrame(columns=["ticker", "trade_date", "close", "daily_return",
                                      "sma_20", "days"])
@@ -44,7 +44,7 @@ def latest_per_ticker(prices: pd.DataFrame) -> pd.DataFrame:
 
 
 def indexed_close(prices: pd.DataFrame) -> pd.DataFrame:
-    """Close as an index: each ticker's first stored close = 100."""
+    
     if prices.empty:
         return pd.DataFrame(columns=["ticker", "trade_date", "index"])
     ordered = prices.sort_values(["ticker", "trade_date"])
@@ -55,8 +55,7 @@ def indexed_close(prices: pd.DataFrame) -> pd.DataFrame:
 
 
 def move_pct(prices: pd.DataFrame, days: int = 7) -> pd.DataFrame:
-    """Percent change of close over the last `days` calendar days, per ticker,
-    sorted by the size of the move (largest first)."""
+    
     rows = []
     for ticker, g in prices.sort_values("trade_date").groupby("ticker"):
         dates = pd.to_datetime(g["trade_date"])
