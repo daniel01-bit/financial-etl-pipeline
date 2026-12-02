@@ -12,7 +12,7 @@ class _FakeTicker :
     def __init__(self,symbol):
         self.symbol = symbol
 
-    def history(self,period="1mo"):
+    def history(self, period="1mo", **kwargs):
         if self.symbol == "BAD" :
             raise RuntimeError("boom")
         index = pd.DatetimeIndex(["2026-11-03","2026-11-04"], name="Date")
@@ -34,7 +34,7 @@ def test_extract_skips_ticker_that_raises(monkeypatch) :
 class _FlakyTicker(_FakeTicker):
     calls = 0
 
-    def history(self, period="1mo"):
+    def history(self, period="1mo", **kwargs):
         type(self).calls += 1
         if type(self).calls <= 2:
             raise RuntimeError("temporary")
@@ -71,3 +71,20 @@ def test_extract_reports_progress_for_every_ticker(monkeypatch):
     seen = []
     extract_stock_data(["GOOD", "BAD"], on_progress=lambda d, n, t: seen.append((d, n, t)))
     assert seen == [(1, 2, "GOOD"), (2, 2, "BAD")]
+
+
+class _RecordingTicker(_FakeTicker):
+    kwargs_seen = []
+
+    def history(self, period="1mo", **kwargs):
+        type(self).kwargs_seen.append(kwargs)
+        return super().history(period)
+
+
+def test_extract_requests_unadjusted_prices(monkeypatch):
+    # Dividend-adjusted prices change after every dividend, which would
+    # make stored history disagree with new batches (e.g. BBL.BK).
+    _RecordingTicker.kwargs_seen = []
+    monkeypatch.setattr("src.extract.yf.Ticker", _RecordingTicker)
+    extract_stock_data(["GOOD"])
+    assert _RecordingTicker.kwargs_seen == [{"auto_adjust": False}]
