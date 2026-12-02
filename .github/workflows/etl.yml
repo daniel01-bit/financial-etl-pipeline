@@ -5,7 +5,7 @@ on:
     inputs:
       tickers:
         description: "Ticker symbols separated by spaces"
-        default: "NVDA AAPL GOOGL ANT SPCX"
+        default: "NVDA AAPL GOOGL ANT SPCX BBL.BK"
       period:
         description: "yfinance period (use 3mo for the first run)"
         default: "5d"
@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      TICKERS: ${{ inputs.tickers || 'NVDA AAPL GOOGL ANT SPCX' }}
+      TICKERS: ${{ inputs.tickers || 'NVDA AAPL GOOGL ANT SPCX BBL.BK' }}
       PERIOD: ${{ inputs.period || '5d' }}
     steps:
       - name: Check out code
