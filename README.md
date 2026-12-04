@@ -45,7 +45,11 @@ python main.py --tickers AAPL TSLA --period 5d          # ระบุหุ้�
 python main.py --help
 ```
 
-ตัวอย่าง query วิเคราะห์ข้อมูลอยู่ที่ `sql/analytics.sql`
+ตัวอย่าง query วิเคราะห์ข้อมูลอยู่ที่ `sql/analytics.sql` มี 6 ข้อ: (1) ราคาล่าสุดของแต่ละหุ้น (2) ราคาปิดและปริมาณซื้อขายเฉลี่ย (3) 3 วันที่ผลตอบแทนสูงสุด (4) ประวัติการรัน ETL 10 รอบล่าสุด (5) max drawdown และ drawdown ปัจจุบัน (6) สรุปคุณภาพข้อมูลรายวันจาก `etl_run_logs` (วันที่ตามเวลาไทย) รันทั้งไฟล์ได้ด้วย:
+
+```powershell
+python -c "import sqlite3,pandas as pd; c=sqlite3.connect('data/financial_etl.db'); [print(pd.read_sql(s,c),'\n') for s in open('sql/analytics.sql',encoding='utf-8').read().split(';') if s.strip()]"
+```
 
 `--period` ใช้ค่าตาม `yfinance` เช่น `5d`, `1mo`, `6mo`, `1y` (`INVALID123` ในค่าเริ่มต้นตั้งใจให้ดึงไม่ได้ เพื่อสาธิตการข้าม ticker ที่พัง)
 
