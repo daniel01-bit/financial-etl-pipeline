@@ -46,7 +46,11 @@ python main.py --tickers AAPL TSLA --period 5d          # choose tickers and per
 python main.py --help
 ```
 
-Example analysis queries are in `sql/analytics.sql`.
+Example analysis queries are in `sql/analytics.sql`. There are 6: (1) latest price per ticker, (2) average close and volume, (3) top 3 daily returns, (4) the last 10 ETL runs, (5) max drawdown and current drawdown, (6) a daily data-quality summary from `etl_run_logs` (dates in Bangkok time). Run the whole file with:
+
+```powershell
+python -c "import sqlite3,pandas as pd; c=sqlite3.connect('data/financial_etl.db'); [print(pd.read_sql(s,c),'\n') for s in open('sql/analytics.sql',encoding='utf-8').read().split(';') if s.strip()]"
+```
 
 `--period` takes `yfinance` values such as `5d`, `1mo`, `6mo`, `1y`. (`INVALID123` in the defaults is intentionally unfetchable, to demonstrate skipping a failing ticker.)
 
