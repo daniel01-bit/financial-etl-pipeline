@@ -1,5 +1,7 @@
 import logging
 import os
+from datetime import datetime, time, timezone
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 
@@ -7,6 +9,49 @@ logger = logging.getLogger(__name__)
 
 
 SMA_WINDOW = 20
+
+# Market close per ticker suffix: (exchange time zone, local close time).
+# A row whose trade_date is "today" in that time zone is dropped while the
+# local clock is before the close time, because the bar is still moving.
+# The times include a small buffer after the official close so the closing
+# auction and the data provider can settle.
+# Tickers without a listed suffix use DEFAULT_MARKET (US).
+MARKET_CLOSE: dict[str, tuple[str, time]] = {
+    ".BK": ("Asia/Bangkok", time(17, 0)),  # SET: trading ends ~16:30-16:40
+}
+DEFAULT_MARKET: tuple[str, time] = ("America/New_York", time(16, 30))  # NYSE/Nasdaq close 16:00
+
+
+def market_for(ticker: str) -> tuple[str, time]:
+    """Return (time zone, close time) for a ticker, based on its suffix."""
+    for suffix, market in MARKET_CLOSE.items():
+        if ticker.upper().endswith(suffix):
+            return market
+    return DEFAULT_MARKET
+
+
+def _drop_unclosed_bars(df: pd.DataFrame, now: datetime) -> pd.DataFrame:
+    """Drop rows for today's date in markets that have not closed yet.
+
+    These rows are not bad data, so they do not go to rejected. The next run
+    fetches the last few days again and the upsert stores the final bar.
+    """
+    if now.tzinfo is None:
+        raise ValueError("now must be timezone-aware")
+
+    drop_mask = pd.Series(False, index=df.index)
+    for ticker in df["ticker"].dropna().unique():
+        tz_name, close_at = market_for(ticker)
+        local_now = now.astimezone(ZoneInfo(tz_name))
+        if local_now.time() >= close_at:
+            continue
+        today = local_now.date().isoformat()
+        drop_mask |= (df["ticker"] == ticker) & (df["trade_date"].astype(str) == today)
+
+    dropped = int(drop_mask.sum())
+    if dropped:
+        logger.info(f"Dropped {dropped} row(s) for today's unclosed market session")
+    return df[~drop_mask].reset_index(drop=True)
 
 
 def _add_indicators(clean_df: pd.DataFrame, history_df: pd.DataFrame | None = None) -> pd.DataFrame:
@@ -56,7 +101,16 @@ def _hard_rules(df: pd.DataFrame) -> dict[str,pd.Series]:
     }
 
 
-def transform_stock_data(raw_df: pd.DataFrame, history_df: pd.DataFrame | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
+def transform_stock_data(
+    raw_df: pd.DataFrame,
+    history_df: pd.DataFrame | None = None,
+    now: datetime | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Validate raw rows and add indicators.
+
+    now is the run time (timezone-aware) used to drop bars of a session that
+    has not closed yet. It defaults to the current time; tests pass a fixed one.
+    """
     if raw_df.empty:
         logger.warning("Input DataFrame is empty. Skipping transform.")
         return pd.DataFrame(), pd.DataFrame()
@@ -64,7 +118,7 @@ def transform_stock_data(raw_df: pd.DataFrame, history_df: pd.DataFrame | None =
     if missing:
         raise ValueError(f"Missing required columns: {missing}")
 
-    df = raw_df.copy().reset_index(drop=True)
+    df = _drop_unclosed_bars(raw_df.copy(), now or datetime.now(timezone.utc))
 
     rules = _hard_rules(df)
     hard_mask = pd.DataFrame(rules).any(axis=1)
