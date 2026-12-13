@@ -46,7 +46,7 @@ flowchart LR
 | Load | `src/load.py` | `raw_prices` (เก็บดิบแบบ append), `clean_prices` (`PRIMARY KEY (ticker, trade_date)`, upsert, `CHECK (close > 0 AND high >= low)`, ไม่เขียน `NULL` ทับค่า indicator เดิม), `etl_run_logs` |
 | Orchestrator | `main.py` | รัน extract → transform → load โดยเขียนข้อมูลและ log ใน transaction เดียว ถ้าพังหรือไม่ได้ข้อมูลเลยสักตัวจะบันทึก `FAILED` แล้ว raise ต่อ |
 | Report | `src/report.py` | ฟังก์ชันอ่านอย่างเดียวสำหรับหน้าแอป |
-| Dashboard | `app.py` | Streamlit ธีมเบอร์กันดี มีสวิตช์โหมดมืด: เลือกหุ้น, ปุ่มรัน pipeline, สรุปรอบล่าสุด, กราฟ, ราคาล่าสุด, ประวัติการรัน, แถวที่ถูกตัดทิ้ง |
+| Dashboard | `app.py` | Streamlit ธีมเบอร์กันดี มีสวิตช์โหมดมืด: แสดงฐานข้อมูลของ scheduled run จาก branch `data` (อ่านอย่างเดียว โหลดใหม่ทุกชั่วโมง พร้อมเวลาข้อมูลล่าสุด), เลือกหุ้น, ปุ่มรัน pipeline ที่เขียนลงฐานข้อมูลทดลองแยกต่างหาก, สรุปรอบล่าสุด, กราฟ, ราคาล่าสุด, ประวัติการรัน, แถวที่ถูกตัดทิ้ง |
 
 ---
 
@@ -83,7 +83,7 @@ python main.py --tickers AAPL TSLA --period 5d   # ระบุหุ้นแ�
 python -m streamlit run app.py                   # dashboard ที่ http://localhost:8501
 ```
 
-`--period` ใช้ค่าตาม `yfinance` เช่น `5d`, `1mo`, `6mo`, `1y` ส่วน `INVALID123` ในค่าเริ่มต้นตั้งใจใส่ไว้ให้ดึงไม่ได้ เพื่อแสดงว่า ticker ที่พังจะถูกข้าม หน้า dashboard จะดึง AAPL, MSFT, BBL.BK ย้อนหลัง 3 เดือนให้ครั้งแรกถ้าฐานข้อมูลยังว่าง เลือกหุ้นได้สูงสุด 8 ตัว และเปลี่ยนไฟล์ฐานข้อมูลได้ด้วยตัวแปร `ETL_DB_PATH`
+`--period` ใช้ค่าตาม `yfinance` เช่น `5d`, `1mo`, `6mo`, `1y` ส่วน `INVALID123` ในค่าเริ่มต้นตั้งใจใส่ไว้ให้ดึงไม่ได้ เพื่อแสดงว่า ticker ที่พังจะถูกข้าม หน้า dashboard จะโหลด `financial_etl.db` จาก branch `data` แล้ว cache ไว้ 1 ชั่วโมง ปุ่มดึงข้อมูลในแอปเขียนลงฐานข้อมูลทดลองเท่านั้น (`data/trial_etl.db` มีป้ายบอกว่าเป็นข้อมูลทดลอง) ถ้าโหลดจาก branch `data` ไม่สำเร็จ จะแสดงคำเตือนแล้ว fallback ไปดึง AAPL, MSFT, BBL.BK ย้อนหลัง 3 เดือนลงฐานข้อมูลทดลอง เลือกหุ้นได้สูงสุด 8 ตัว ตัวแปรที่ตั้งได้: `ETL_DATA_DB_URL`, `ETL_SCHEDULED_DB_PATH`, `ETL_TRIAL_DB_PATH`
 
 ไฟล์ที่ได้: `data/financial_etl.db`, `data/rejected_rows.csv` (เขียนเฉพาะรอบที่มีแถวเสีย), `logs/etl.log`
 
@@ -128,7 +128,7 @@ python -m ruff check .       # lint (กฎ E4, E7, E9, F, I ใน ruff.toml)
 - `raw_prices` เป็น append-only รันซ้ำจะมีแถวดิบซ้ำ (ตั้งใจเก็บเป็นประวัติ)
 - `data/rejected_rows.csv` ถูกเขียนทับเมื่อมีแถวเสีย และไม่ถูกล้างเมื่อรอบถัดไปไม่มีแถวเสีย
 - ถ้า `init_db` ล้มเอง (เช่น เปิดไฟล์ฐานข้อมูลไม่ได้) จะไม่มีบันทึก `FAILED`
-- บน Streamlit Community Cloud ฐานข้อมูลไม่ถาวร และใครเปิดแอปก็กดปุ่มดึงข้อมูลได้
+- บน Streamlit Community Cloud ฐานข้อมูลทดลองไม่ถาวร และใครเปิดแอปก็กดปุ่มดึงข้อมูลได้ (ไม่แตะข้อมูลของ scheduled run)
 - GitHub ปิด scheduled workflow ของ repo public ที่ไม่มี activity 60 วัน ถ้าถูกปิดให้เปิดใหม่ที่แท็บ Actions
 
 ## โครงสร้างไฟล์

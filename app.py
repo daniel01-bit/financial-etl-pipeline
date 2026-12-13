@@ -1,7 +1,12 @@
 """Streamlit dashboard for financial-etl-pipeline.
 
 Run locally:  python -m streamlit run app.py
-The database path can be changed with the ETL_DB_PATH environment variable.
+
+Two databases, kept apart:
+- scheduled: the copy the scheduled ETL run saves on the `data` branch. Downloaded on start,
+  cached for 1 hour, and only read here (ETL_DATA_DB_URL, ETL_SCHEDULED_DB_PATH).
+- trial: what the in-app fetch button writes, labelled as trial data (ETL_TRIAL_DB_PATH).
+  If the download fails, the app falls back to the old bootstrap into this database.
 """
 
 import os
@@ -13,7 +18,13 @@ import pandas as pd
 import streamlit as st
 
 from main import run_pipeline
-from src.load import DEFAULT_DB_PATH, init_db
+from src.data_source import (
+    DATA_BRANCH_DB_URL,
+    download_db,
+    format_bangkok,
+    last_success_time,
+)
+from src.load import init_db
 from src.report import (
     indexed_close,
     latest_per_ticker,
@@ -22,7 +33,10 @@ from src.report import (
     read_runs,
 )
 
-DB_PATH = os.environ.get("ETL_DB_PATH", DEFAULT_DB_PATH)
+DATA_DB_URL = os.environ.get("ETL_DATA_DB_URL", DATA_BRANCH_DB_URL)
+SCHEDULED_DB_PATH = os.environ.get("ETL_SCHEDULED_DB_PATH", "data/scheduled_etl.db")
+TRIAL_DB_PATH = os.environ.get("ETL_TRIAL_DB_PATH", "data/trial_etl.db")
+SOURCE_LABELS = {"scheduled": "ข้อมูลจาก scheduled ETL", "trial": "ข้อมูลทดลอง (ดึงเองในแอป)"}
 STARTER_TICKERS = ["AAPL", "MSFT", "BBL.BK"]
 PERIODS = ["5d", "1mo", "3mo", "6mo", "1y"]
 MAX_PICK = 8
@@ -75,15 +89,20 @@ st.set_page_config(page_title="Financial ETL Pipeline", page_icon="📈", layout
 ss = st.session_state
 
 
-def run_count() -> int:
-    with closing(sqlite3.connect(DB_PATH)) as conn:
+def run_count(db_path: str) -> int:
+    with closing(sqlite3.connect(db_path)) as conn:
         return conn.execute("SELECT COUNT(*) FROM etl_run_logs").fetchone()[0]
 
 
-def stored_count() -> int:
-    init_db(DB_PATH)
-    with closing(sqlite3.connect(DB_PATH)) as conn:
+def stored_count(db_path: str) -> int:
+    with closing(sqlite3.connect(db_path)) as conn:
         return conn.execute("SELECT COUNT(*) FROM clean_prices").fetchone()[0]
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def fetch_scheduled_db(url: str, dest: str) -> str:
+    """Download the scheduled run's database at most once an hour. A failure raises and is not cached."""
+    return download_db(url, dest)
 
 
 @st.cache_resource(show_spinner=False)
@@ -107,11 +126,30 @@ def add_ticker(sym: str) -> None:
 
 
 # ---- data ---------------------------------------------------------------------------------
-if stored_count() == 0:
+init_db(TRIAL_DB_PATH)
+if not ss.get("remote_error"):  # one failed download per session is enough; reload the page to retry
+    if not os.path.exists(SCHEDULED_DB_PATH):
+        fetch_scheduled_db.clear()
+    try:
+        with st.spinner("กำลังโหลดข้อมูลล่าสุดจาก scheduled ETL…"):
+            fetch_scheduled_db(DATA_DB_URL, SCHEDULED_DB_PATH)
+    except Exception as e:
+        ss["remote_error"] = str(e) or type(e).__name__
+remote_error = ss.get("remote_error")
+
+if remote_error and stored_count(TRIAL_DB_PATH) == 0:
     with st.spinner("ฐานข้อมูลยังว่าง กำลังดึงข้อมูลเริ่มต้น (AAPL, MSFT, BBL.BK ย้อนหลัง 3 เดือน)…"):
-        err = bootstrap(DB_PATH)
+        err = bootstrap(TRIAL_DB_PATH)
     if err:
         st.error(f"ดึงข้อมูลเริ่มต้นไม่สำเร็จ: {err}")
+
+if "source_next" in ss:  # set by the fetch button; applied before the source switch is drawn
+    ss["source"] = ss.pop("source_next")
+if remote_error:
+    ss["source"] = "trial"
+ss.setdefault("source", "scheduled")
+source = ss["source"]
+DB_PATH = SCHEDULED_DB_PATH if source == "scheduled" else TRIAL_DB_PATH
 
 prices_all = read_prices(DB_PATH)
 stored = sorted(prices_all["ticker"].unique().tolist())
@@ -123,6 +161,25 @@ dark = mode_col.toggle("โหมดมืด", key="dark_mode")
 if dark:
     st.markdown(DARK_CSS, unsafe_allow_html=True)
 st.caption("ดึงราคาหุ้นรายวันจาก yfinance → ตรวจและแยกแถวเสีย → คำนวณ daily_return และ SMA 20 → เก็บลง SQLite")
+
+# ---- data source --------------------------------------------------------------------------
+if remote_error:
+    st.warning(f"โหลดข้อมูลจาก scheduled ETL (branch data) ไม่สำเร็จ: {remote_error}  \n"
+               "ตอนนี้แสดงข้อมูลที่แอปดึงเองแทน ซึ่งไม่ใช่ผลของ scheduled run รีเฟรชหน้าเพื่อลองโหลดใหม่",
+               icon=":material/cloud_off:")
+else:
+    st.segmented_control("แหล่งข้อมูล", list(SOURCE_LABELS), format_func=SOURCE_LABELS.get,
+                         key="source", required=True)
+last_ok = last_success_time(DB_PATH)
+updated = format_bangkok(last_ok) if last_ok else "—"
+if source == "scheduled":
+    st.markdown(f"**ข้อมูลล่าสุด ณ** {updated}")
+    st.caption("ข้อมูลจาก GitHub Actions ที่รันตามเวลาทุกวันทำการ (ไฟล์บน branch `data`) "
+               "แอปอ่านอย่างเดียว และโหลดใหม่ทุก 1 ชั่วโมง")
+else:
+    st.warning(f"**ข้อมูลทดลอง** ข้อมูลล่าสุด ณ {updated}  \n"
+               "เป็นข้อมูลที่ดึงจากปุ่มในแอปนี้ เก็บในฐานข้อมูลทดลองแยกต่างหาก "
+               "ไม่ใช่ข้อมูลจาก scheduled run", icon=":material/science:")
 
 # ---- stock picker -------------------------------------------------------------------------
 with st.container(border=True):
@@ -162,9 +219,10 @@ with st.container(border=True):
     with b:
         period = st.selectbox("ช่วงเวลา", PERIODS, index=1, key="period")
     with a:
-        go = st.button(f"ดึงข้อมูลล่าสุด ({len(ss['picked'])} ตัว)", type="primary",
+        go = st.button(f"ดึงข้อมูลทดลอง ({len(ss['picked'])} ตัว)", type="primary",
                        icon=":material/download:", use_container_width=True, key="run_go",
                        disabled=not ss["picked"])
+    st.caption("ปุ่มนี้เขียนลงฐานข้อมูลทดลองแยกต่างหาก ไม่แตะข้อมูลจาก scheduled run")
     if go:
         bar = st.progress(0.0, text="เริ่มดึงข้อมูล…")
 
@@ -173,21 +231,21 @@ with st.container(border=True):
             bar.progress(0.9 * done / total, text=f"ดึงข้อมูล {ticker} ({done}/{total})")
 
         try:
-            run_pipeline(list(ss["picked"]), period=period, db_path=DB_PATH, on_progress=show_progress)
+            run_pipeline(list(ss["picked"]), period=period, db_path=TRIAL_DB_PATH, on_progress=show_progress)
         except Exception as e:
             bar.empty()
             st.error(f"รันไม่สำเร็จ: {e}")
         else:
             bar.progress(1.0, text="ดึงข้อมูลเสร็จแล้ว")
-        prices_all = read_prices(DB_PATH)
-        stored = sorted(prices_all["ticker"].unique().tolist())
+            ss["source_next"] = "trial"  # show what was just fetched, under the trial label
+            st.rerun()
 
 # ---- what to show -------------------------------------------------------------------------
 shown = [t for t in ss["picked"] if t in stored]
 if not shown:
     shown = stored
     if ss["picked"]:
-        st.info("หุ้นที่เลือกยังไม่มีในฐานข้อมูล กด “ดึงข้อมูลล่าสุด” ก่อน ตอนนี้แสดงทุกตัวที่มีอยู่")
+        st.info("หุ้นที่เลือกยังไม่มีในข้อมูลชุดนี้ กด “ดึงข้อมูลทดลอง” เพื่อดึงเอง ตอนนี้แสดงทุกตัวที่มีอยู่")
 prices = prices_all[prices_all["ticker"].isin(shown)]
 runs = read_runs(DB_PATH, limit=20)
 
@@ -200,7 +258,7 @@ else:
     c1.metric("สถานะรันล่าสุด", last["status"])
     c2.metric("แถวที่โหลดรอบล่าสุด", int(last["rows_loaded"]))
     c3.metric("แถวที่ถูกปฏิเสธรอบล่าสุด", int(last["rows_rejected"]))
-    c4.metric("จำนวนรอบที่รันทั้งหมด", run_count())
+    c4.metric("จำนวนรอบที่รันทั้งหมด", run_count(DB_PATH))
 
 # ---- chart --------------------------------------------------------------------------------
 st.subheader("ราคาปิดเทียบฐาน 100 ณ วันแรกของแต่ละหุ้น")
@@ -267,7 +325,7 @@ with right:
                        "rows_extracted": "ดึง", "rows_loaded": "โหลด", "rows_rejected": "ปฏิเสธ"},
     )
 
-rejected_path = os.path.join(os.path.dirname(DB_PATH) or ".", "rejected_rows.csv")
-if os.path.exists(rejected_path):
+rejected_path = os.path.join(os.path.dirname(TRIAL_DB_PATH) or ".", "rejected_rows.csv")
+if source == "trial" and os.path.exists(rejected_path):
     with st.expander("แถวที่ถูกปฏิเสธครั้งล่าสุด (data/rejected_rows.csv)"):
         st.dataframe(pd.read_csv(rejected_path), hide_index=True, use_container_width=True)

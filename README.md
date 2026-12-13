@@ -46,7 +46,7 @@ flowchart LR
 | Load | `src/load.py` | `raw_prices` (append-only), `clean_prices` (`PRIMARY KEY (ticker, trade_date)`, upsert, `CHECK (close > 0 AND high >= low)`, never overwrites an indicator with `NULL`), `etl_run_logs` |
 | Orchestrator | `main.py` | Runs extract → transform → load; data and run log are written in one transaction. A run that crashes or gets no data at all is logged as `FAILED` and raises |
 | Report | `src/report.py` | Read-only helpers for the dashboard |
-| Dashboard | `app.py` | Streamlit, burgundy theme with a dark-mode toggle: stock picker, run button, latest run, charts, latest prices, run history, rejected rows |
+| Dashboard | `app.py` | Streamlit, burgundy theme with a dark-mode toggle: shows the scheduled run's database from the `data` branch (read-only, refreshed hourly, with its last update time), stock picker, a run button that writes to a separate trial database, latest run, charts, latest prices, run history, rejected rows |
 
 ---
 
@@ -83,7 +83,7 @@ python main.py --tickers AAPL TSLA --period 5d   # pick tickers and period
 python -m streamlit run app.py                   # dashboard at http://localhost:8501
 ```
 
-`--period` takes `yfinance` values such as `5d`, `1mo`, `6mo`, `1y`. `INVALID123` in the default list is there on purpose, to show that a broken ticker is skipped. The dashboard fetches AAPL, MSFT and BBL.BK for 3 months the first time its database is empty, lets you pick up to 8 tickers, and reads `ETL_DB_PATH` if you want another database file.
+`--period` takes `yfinance` values such as `5d`, `1mo`, `6mo`, `1y`. `INVALID123` in the default list is there on purpose, to show that a broken ticker is skipped. The dashboard downloads `financial_etl.db` from the `data` branch and caches it for 1 hour. Its fetch button writes only to a trial database (`data/trial_etl.db`, labelled as trial data). If the download fails, it shows a warning and falls back to fetching AAPL, MSFT and BBL.BK for 3 months into the trial database. You can pick up to 8 tickers. Environment variables: `ETL_DATA_DB_URL`, `ETL_SCHEDULED_DB_PATH`, `ETL_TRIAL_DB_PATH`.
 
 Output files: `data/financial_etl.db`, `data/rejected_rows.csv` (only written when there are bad rows), `logs/etl.log`.
 
@@ -128,7 +128,7 @@ python -m ruff check .       # lint (rules E4, E7, E9, F, I in ruff.toml)
 - `raw_prices` is append-only, so reruns add duplicate raw rows (kept on purpose as raw history).
 - `data/rejected_rows.csv` is overwritten when a run has bad rows and is not cleared when the next run has none.
 - If `init_db` itself fails (for example the database file cannot be opened), no `FAILED` row is written.
-- On Streamlit Community Cloud the database is not persistent, and anyone who opens the app can press the fetch button.
+- On Streamlit Community Cloud the trial database is not persistent, and anyone who opens the app can press the fetch button (it never changes the scheduled data).
 - GitHub disables scheduled workflows on a public repo after 60 days without activity; re-enable it in the Actions tab.
 
 ## Layout
