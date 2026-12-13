@@ -58,19 +58,31 @@ jobs:
       - name: Run ETL
         run: python main.py --tickers $TICKERS --period "$PERIOD"
 
+      # The data branch is kept as ONE orphan commit holding the latest DB,
+      # force-pushed each run, so its history does not grow with binary copies.
+      # The 7-day artifact below is the rolling backup.
       - name: Save database to data branch
         working-directory: databranch
+        shell: bash
         run: |
+          set -euo pipefail
           cp ../data/financial_etl.db financial_etl.db
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add financial_etl.db
-          if git diff --cached --quiet; then
-            echo "Database unchanged, nothing to commit"
-          else
-            git commit -m "ETL run $(date -u +%Y-%m-%dT%H:%MZ)"
-            git push
+          base_sha="$(git rev-parse HEAD)"
+          # Parent lines from the raw commit object (rev-list would say 1 in a shallow clone).
+          base_parents="$(git cat-file commit HEAD | sed -n '/^parent /p')"
+          if [ -z "$base_parents" ] \
+             && git cat-file -e HEAD:financial_etl.db 2>/dev/null \
+             && [ "$(git rev-parse HEAD:financial_etl.db)" = "$(git hash-object financial_etl.db)" ]; then
+            echo "Database unchanged, nothing to push"
+            exit 0
           fi
+          git checkout --orphan snapshot
+          git read-tree --empty
+          git add financial_etl.db
+          git commit -m "ETL snapshot $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push --force-with-lease="data:${base_sha}" origin snapshot:data
 
       - name: Write run summary
         if: always()
