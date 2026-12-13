@@ -56,10 +56,18 @@ flowchart LR
 
 1. Restore the database from the `data` branch
 2. Run `main.py`
-3. Commit the database back to `data`, only when the run succeeded and something changed
+3. Force-push the database to `data` as a single snapshot commit, only when the run succeeded and something changed
 4. Write a summary of the last `etl_run_logs` row and keep `logs/etl.log` + the database as a 7-day artifact
 
 You can also start it by hand: **Actions → Scheduled ETL → Run workflow**, with your own tickers and period. In practice GitHub starts scheduled runs late (5–23 hours late in the first week); the data still arrives, just later.
+
+### Why the database lives on a `data` branch
+
+- It is free and needs no upkeep, which fits a small showcase pipeline (~6 tickers, a database of a few hundred KB).
+- Each run replaces the branch with one orphan commit holding only `financial_etl.db` (force-pushed with `--force-with-lease`), so git history does not grow with a new binary copy every day. The database itself already keeps all historical rows.
+- The 7-day Actions artifact (`etl-log-<run_id>`) is the rolling backup if a bad run is pushed.
+- Only one writer runs at a time, through the workflow's `concurrency: scheduled-etl` group.
+- Limits: there is no point-in-time history beyond 7 days, and a git branch is not a database server. With more than one writer or service, or once the database reaches tens of MB, move to a hosted SQLite-compatible database such as Turso.
 
 ---
 
